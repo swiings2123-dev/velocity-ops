@@ -1,0 +1,223 @@
+{
+  "regions": [
+    "sin1"
+  ],
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index"
+    }
+  ],
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 300,
+      "includeFiles": "{velocity.py,dashboard.html}"
+    }
+  },
+  "crons": [
+    {
+      "path": "/remit-sync",
+      "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/cron?days=2",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/cron?days=3",
+      "schedule": "0 1 * * *"
+    },
+    {
+      "path": "/cron?days=5&skip=3",
+      "schedule": "0 19 * * *"
+    },
+    {
+      "path": "/cron?days=7&skip=5",
+      "schedule": "10 19 * * *"
+    },
+    {
+      "path": "/cron?days=9&skip=7",
+      "schedule": "20 19 * * *"
+    },
+    {
+      "path": "/cron?days=11&skip=9",
+      "schedule": "30 19 * * *"
+    },
+    {
+      "path": "/cron?days=13&skip=11",
+      "schedule": "40 19 * * *"
+    },
+    {
+      "path": "/cron?days=15&skip=13",
+      "schedule": "50 19 * * *"
+    },
+    {
+      "path": "/cron?days=17&skip=15",
+      "schedule": "0 20 * * *"
+    },
+    {
+      "path": "/cron?days=19&skip=17",
+      "schedule": "10 20 * * *"
+    },
+    {
+      "path": "/cron?days=21&skip=19",
+      "schedule": "20 20 * * *"
+    },
+    {
+      "path": "/cron?days=23&skip=21",
+      "schedule": "30 20 * * *"
+    },
+    {
+      "path": "/cron?days=25&skip=23",
+      "schedule": "40 20 * * *"
+    },
+    {
+      "path": "/cron?days=27&skip=25",
+      "schedule": "50 20 * * *"
+    },
+    {
+      "path": "/cron?days=29&skip=27",
+      "schedule": "0 21 * * *"
+    },
+    {
+      "path": "/cron?days=31&skip=29",
+      "schedule": "10 21 * * *"
+    },
+    {
+      "path": "/cron?days=33&skip=31&w=1",
+      "schedule": "0 13 * * 0"
+    },
+    {
+      "path": "/cron?days=35&skip=33&w=1",
+      "schedule": "6 13 * * 0"
+    },
+    {
+      "path": "/cron?days=37&skip=35&w=1",
+      "schedule": "12 13 * * 0"
+    },
+    {
+      "path": "/cron?days=39&skip=37&w=1",
+      "schedule": "18 13 * * 0"
+    },
+    {
+      "path": "/cron?days=41&skip=39&w=1",
+      "schedule": "24 13 * * 0"
+    },
+    {
+      "path": "/cron?days=43&skip=41&w=1",
+      "schedule": "30 13 * * 0"
+    },
+    {
+      "path": "/cron?days=45&skip=43&w=1",
+      "schedule": "36 13 * * 0"
+    },
+    {
+      "path": "/cron?days=47&skip=45&w=1",
+      "schedule": "42 13 * * 0"
+    },
+    {
+      "path": "/cron?days=49&skip=47&w=1",
+      "schedule": "48 13 * * 0"
+    },
+    {
+      "path": "/cron?days=51&skip=49&w=1",
+      "schedule": "54 13 * * 0"
+    },
+    {
+      "path": "/cron?days=53&skip=51&w=1",
+      "schedule": "0 14 * * 0"
+    },
+    {
+      "path": "/cron?days=55&skip=53&w=1",
+      "schedule": "6 14 * * 0"
+    },
+    {
+      "path": "/cron?days=57&skip=55&w=1",
+      "schedule": "12 14 * * 0"
+    },
+    {
+      "path": "/cron?days=59&skip=57&w=1",
+      "schedule": "18 14 * * 0"
+    },
+    {
+      "path": "/cron?days=61&skip=59&w=1",
+      "schedule": "24 14 * * 0"
+    },
+    {
+      "path": "/cron?days=63&skip=61&w=1",
+      "schedule": "30 14 * * 0"
+    },
+    {
+      "path": "/cron?days=65&skip=63&w=1",
+      "schedule": "36 14 * * 0"
+    },
+    {
+      "path": "/cron?days=67&skip=65&w=1",
+      "schedule": "42 14 * * 0"
+    },
+    {
+      "path": "/cron?days=69&skip=67&w=1",
+      "schedule": "48 14 * * 0"
+    },
+    {
+      "path": "/cron?days=71&skip=69&w=1",
+      "schedule": "54 14 * * 0"
+    },
+    {
+      "path": "/cron?days=73&skip=71&w=1",
+      "schedule": "0 15 * * 0"
+    },
+    {
+      "path": "/cron?days=75&skip=73&w=1",
+      "schedule": "6 15 * * 0"
+    },
+    {
+      "path": "/cron?days=77&skip=75&w=1",
+      "schedule": "12 15 * * 0"
+    },
+    {
+      "path": "/cron?days=79&skip=77&w=1",
+      "schedule": "18 15 * * 0"
+    },
+    {
+      "path": "/cron?days=81&skip=79&w=1",
+      "schedule": "24 15 * * 0"
+    },
+    {
+      "path": "/cron?days=83&skip=81&w=1",
+      "schedule": "30 15 * * 0"
+    },
+    {
+      "path": "/cron?days=85&skip=83&w=1",
+      "schedule": "36 15 * * 0"
+    },
+    {
+      "path": "/cron?days=87&skip=85&w=1",
+      "schedule": "42 15 * * 0"
+    },
+    {
+      "path": "/cron?days=89&skip=87&w=1",
+      "schedule": "48 15 * * 0"
+    },
+    {
+      "path": "/cron?days=91&skip=89&w=1",
+      "schedule": "54 15 * * 0"
+    },
+    {
+      "path": "/cron?days=15&skip=2&kw=1",
+      "schedule": "*/30 * * * *"
+    },
+    {
+      "path": "/cron?days=31&skip=15&kw=1",
+      "schedule": "15,45 * * * *"
+    },
+    {
+      "path": "/cron?days=6&skip=2&m=1",
+      "schedule": "20 */2 * * *"
+    },
+    {
+      "path": "/cron?days=10&skip=6&m=1",
+      "schedule": "40 */2 * * *"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+data/
+velocity.db
+brands.json
+.env
+*.pdf
+*.log
+__pycache__/
+.access_key
+.env.local
+.claude

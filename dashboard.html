@@ -1,0 +1,1126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Velocity Ops</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f4f6fa; --surface: #ffffff; --surface-2: #f0f3f8; --glass: rgba(255,255,255,.72);
+  --ink: #0f172a; --ink-2: #475569; --muted: #8a94a6; --grid: #e4e8ef; --axis: #cfd6e1;
+  --accent: #2a78d6; --accent-hi: #1c5cab; --accent-bg: #e3eefc; --accent-2: #4a3aa7;
+  --good: #0ca30c; --warning: #eda100; --serious: #ec835a; --critical: #d03b3b; --neutral: #9aa3b2;
+  --shade: rgba(15,23,42,.38); --shadow: 0 1px 2px rgba(15,23,42,.04), 0 4px 16px rgba(15,23,42,.05);
+  --shadow-hi: 0 2px 4px rgba(15,23,42,.06), 0 12px 32px rgba(15,23,42,.10);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0a0e16; --surface: #111826; --surface-2: #182132; --glass: rgba(10,14,22,.72);
+    --ink: #f1f5f9; --ink-2: #b4bfd0; --muted: #7b8699; --grid: #212b3c; --axis: #2d384b;
+    --accent: #3987e5; --accent-hi: #86b6ef; --accent-bg: #13305a; --accent-2: #9085e9;
+    --good: #2fb82f; --warning: #e0a526; --serious: #ec835a; --critical: #e66767; --neutral: #5d6778;
+    --shade: rgba(0,0,0,.6); --shadow: 0 1px 2px rgba(0,0,0,.3); --shadow-hi: 0 12px 32px rgba(0,0,0,.45);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0a0e16; --surface: #111826; --surface-2: #182132; --glass: rgba(10,14,22,.72);
+  --ink: #f1f5f9; --ink-2: #b4bfd0; --muted: #7b8699; --grid: #212b3c; --axis: #2d384b;
+  --accent: #3987e5; --accent-hi: #86b6ef; --accent-bg: #13305a; --accent-2: #9085e9;
+  --good: #2fb82f; --warning: #e0a526; --serious: #ec835a; --critical: #e66767; --neutral: #5d6778;
+  --shade: rgba(0,0,0,.6); --shadow: 0 1px 2px rgba(0,0,0,.3); --shadow-hi: 0 12px 32px rgba(0,0,0,.45);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; transition: background .3s, color .3s; }
+body::before { content: ""; position: fixed; inset: -20vh -10vw auto; height: 60vh; z-index: -1; pointer-events: none;
+  background: radial-gradient(600px 300px at 15% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
+              radial-gradient(500px 260px at 85% 10%, color-mix(in srgb, var(--accent-2) 14%, transparent), transparent 70%); }
+main { max-width: 1440px; margin: 0 auto; padding: 0 16px 64px; }
+h2 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+h3 { font-size: 13px; font-weight: 600; margin: 20px 0 8px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.muted { color: var(--muted); } .sec { color: var(--ink-2); }
+a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+
+/* progress */
+#progress { position: fixed; top: 0; left: 0; height: 3px; width: 0; z-index: 60; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .3s ease, opacity .4s; box-shadow: 0 0 10px var(--accent); }
+
+/* top bar */
+.top { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 22px 0 16px; }
+.logo { display: flex; gap: 12px; align-items: center; }
+.mark { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 40%, transparent); }
+.logo h1 { font-size: 20px; margin: 0; font-weight: 700; letter-spacing: -.02em; }
+.logo .sub { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.live { width: 8px; height: 8px; border-radius: 50%; background: var(--good); position: relative; flex: none; }
+.live::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--good); animation: ping 1.8s cubic-bezier(0,0,.2,1) infinite; }
+@keyframes ping { 75%, 100% { transform: scale(2.6); opacity: 0; } }
+.top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* buttons */
+.btn { font: inherit; font-size: 13px; font-weight: 500; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--grid); background: var(--surface); color: var(--ink); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; transition: transform .15s, background .2s, border-color .2s, box-shadow .2s; box-shadow: var(--shadow); }
+.btn:hover { border-color: var(--axis); transform: translateY(-1px); }
+.btn:active { transform: translateY(0) scale(.98); }
+.btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-hi)); border-color: transparent; color: #fff; }
+.btn.danger { color: var(--critical); border-color: color-mix(in srgb, var(--critical) 45%, transparent); }
+.btn.danger:hover { background: color-mix(in srgb, var(--critical) 10%, var(--surface)); }
+.btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+.btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+.spin { animation: spin 1s linear infinite; display: inline-block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* sticky filter bar */
+.bar { position: sticky; top: 0; z-index: 15; margin: 0 -16px 18px; padding: 10px 16px; background: var(--glass); backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px); border-bottom: 1px solid var(--grid); display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--grid); border-radius: 10px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.seg button { border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 500; padding: 5px 11px; border-radius: 7px; cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; white-space: nowrap; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.fgroup { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+input, select, textarea { font: inherit; font-size: 13px; padding: 7px 11px; border: 1px solid var(--grid); border-radius: 10px; background: var(--surface); color: var(--ink); max-width: 100%; transition: border-color .2s, box-shadow .2s; }
+input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+input[type=date] { padding: 5px 8px; }
+.search { position: relative; flex: 1; min-width: 220px; }
+.search input { width: 100%; padding-left: 34px; }
+.search svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+
+/* ask */
+.ask { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 14px; margin-bottom: 18px; }
+.ask .field { position: relative; flex: 1; min-width: 260px; }
+.ask input { width: 100%; padding: 12px 14px 12px 42px; font-size: 14.5px; border-radius: 12px; }
+.ask .field svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--accent-2); }
+#askOut { width: 100%; color: var(--ink-2); font-size: 13px; line-height: 1.6; }
+#askOut b { color: var(--ink); }
+
+/* cards */
+.card { background: var(--surface); border: 1px solid var(--grid); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); }
+.card-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.card-h p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+.reveal { opacity: 0; transform: translateY(12px); animation: up .6s cubic-bezier(.2,.8,.2,1) forwards; animation-delay: calc(var(--i, 0) * 60ms); }
+@keyframes up { to { opacity: 1; transform: none; } }
+
+/* kpis */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+@media (min-width: 1100px) { .tiles { grid-template-columns: repeat(6, 1fr); } }
+td .cs { font-size: 11px; color: var(--muted); font-weight: 400; }
+.att-rows { display: grid; gap: 5px; margin: 10px 0 6px; }
+.att-row { display: grid; grid-template-columns: 30px 1fr 64px; gap: 8px; align-items: center; font-size: 12px; }
+.att-row .k { color: var(--ink-2); white-space: nowrap; font-weight: 600; }
+.att-row .bar { height: 7px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.att-row .bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--tone); transition: width .9s cubic-bezier(.2,.8,.2,1); }
+.att-row .n { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.chipx { display: inline-flex; gap: 6px; align-items: center; padding: 2px 4px 2px 10px; border-radius: 99px; background: var(--accent-bg); font-size: 12px; color: var(--ink); }
+.chipx button { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 13px; padding: 0 4px; }
+.tile { cursor: pointer; position: relative; overflow: hidden; padding: 16px 16px 14px; transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s, border-color .25s; }
+.tile:hover { transform: translateY(-3px); box-shadow: var(--shadow-hi); border-color: var(--axis); }
+.tile::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--tone, transparent); }
+.tile .l { display: flex; align-items: center; gap: 8px; padding-right: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); font-size: 12.5px; font-weight: 500; }
+.tile .ic { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: color-mix(in srgb, var(--tone, var(--accent)) 14%, transparent); color: var(--tone, var(--accent)); flex: none; }
+.tile .v { font-size: 24px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 8px 0 2px; }
+.tile .s { color: var(--muted); font-size: 12px; }
+.tile .go { position: absolute; right: 14px; top: 16px; color: var(--muted); opacity: 0; transform: translateX(-4px); transition: .25s; }
+.tile:hover .go { opacity: 1; transform: none; }
+
+/* period caption + stale state while a new period loads */
+.period { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 2px 10px; }
+.period b { font-size: 15px; letter-spacing: -.01em; }
+.period span { color: var(--muted); font-size: 12.5px; }
+.stale { position: relative; pointer-events: none; }
+.stale > * { opacity: .35; filter: blur(1.5px) grayscale(.4); transition: opacity .25s, filter .25s; }
+.stale::after { content: ""; position: absolute; inset: 0; border-radius: 16px; background: linear-gradient(90deg, transparent 20%, color-mix(in srgb, var(--accent) 10%, transparent) 50%, transparent 80%); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
+
+/* Velocity-style tab strip */
+.vtabs { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0; margin-bottom: 14px; padding: 0; overflow: hidden; }
+@media (max-width: 1100px) { .vtabs { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .vtabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.vtab { border: 0; border-right: 1px solid var(--grid); border-bottom: 3px solid transparent; background: transparent; color: var(--ink); font: inherit; text-align: left; padding: 14px 14px 11px; cursor: pointer; transition: background .2s, border-color .25s; min-width: 0; }
+.vtab:last-child { border-right: 0; }
+.vtab:hover { background: var(--surface-2); }
+.vtab[aria-pressed="true"] { border-bottom-color: var(--tone, var(--accent)); background: color-mix(in srgb, var(--tone, var(--accent)) 7%, transparent); }
+.vtab .vl { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vtab .vl i { width: 8px; height: 8px; border-radius: 50%; background: var(--tone, var(--accent)); flex: none; }
+.vtab .vv { font-size: 22px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 4px 0 1px; }
+.vtab .vs { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* layout */
+.grid { display: grid; gap: 14px; margin-bottom: 18px; }
+.grid > * { min-width: 0; }
+.g-2-1 { grid-template-columns: 2fr 1fr; } .g-1-1 { grid-template-columns: 1fr 1fr; }
+@media (max-width: 980px) { .g-2-1, .g-1-1 { grid-template-columns: 1fr; } }
+
+/* daily stacked chart */
+.chart { position: relative; height: 220px; margin-left: 38px; }
+.chart .gl { position: absolute; left: 0; right: 0; border-top: 1px solid var(--grid); }
+.chart .gl span { position: absolute; right: calc(100% + 8px); top: -8px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cols { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--axis); }
+.col { flex: 1; display: flex; flex-direction: column-reverse; gap: 2px; min-width: 0; height: 100%; justify-content: flex-start; cursor: default; }
+.col .seg-b { transform-origin: bottom; transform: scaleY(0); transition: transform .7s cubic-bezier(.2,.8,.2,1), filter .2s; transition-delay: calc(var(--i) * 8ms); }
+.col .seg-b:first-child { border-radius: 0 0 0 0; }
+.col .seg-b:last-child { border-radius: 4px 4px 0 0; }
+.chart.on .seg-b { transform: none; }
+.col:hover .seg-b { filter: brightness(1.15); }
+.xl { display: flex; gap: 2px; font-size: 11px; color: var(--muted); margin: 6px 0 0 38px; } .xl span { flex: 1; text-align: center; white-space: nowrap; overflow: visible; min-width: 0; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+/* status bars */
+.hbar { display: grid; grid-template-columns: 128px 1fr 54px; gap: 10px; align-items: center; padding: 5px 0; font-size: 12.5px; }
+.hbar .track { height: 10px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+.hbar .fill { height: 100%; border-radius: 99px; width: 0; transition: width .9s cubic-bezier(.2,.8,.2,1); transition-delay: calc(var(--i) * 40ms); }
+.hbar .n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.hbar .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); text-transform: capitalize; }
+
+/* situations */
+.tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px; scrollbar-width: thin; }
+.tab { border: 1px solid var(--grid); background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 500; padding: 7px 12px; border-radius: 10px; cursor: pointer; white-space: nowrap; display: inline-flex; gap: 8px; align-items: center; transition: all .2s; }
+.tab:hover { color: var(--ink); border-color: var(--axis); }
+.tab[aria-pressed="true"] { background: var(--ink); color: var(--page); border-color: var(--ink); }
+.tab .cnt { font-variant-numeric: tabular-nums; font-size: 11.5px; padding: 1px 7px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); }
+.tab[aria-pressed="true"] .cnt { background: color-mix(in srgb, var(--page) 22%, transparent); color: var(--page); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--neutral); flex: none; }
+.dot.good { background: var(--good); } .dot.warning { background: var(--warning); } .dot.serious { background: var(--serious); } .dot.critical { background: var(--critical); }
+.explain { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+@media (max-width: 760px) { .explain { grid-template-columns: 1fr; } }
+.explain div { background: var(--surface-2); border-radius: 12px; padding: 10px 14px; font-size: 13px; color: var(--ink-2); animation: fade .35s ease; }
+.explain b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: 2px; }
+@keyframes fade { from { opacity: 0; transform: translateY(4px); } }
+.row-bar { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; }
+.bulk { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+
+/* tables */
+.tablewrap { overflow: auto; max-height: 620px; border: 1px solid var(--grid); border-radius: 12px; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+th, td { padding: 9px 10px; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: top; white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--surface-2); color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; cursor: pointer; user-select: none; z-index: 1; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.wrap { white-space: normal; min-width: 200px; }
+tbody tr { transition: background .15s; }
+tbody tr.clickable { cursor: pointer; } tbody tr.clickable:hover { background: var(--surface-2); }
+tbody tr.in { animation: fade .35s ease both; }
+tr.sel { background: var(--accent-bg) !important; }
+td .muted { font-size: 11.5px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 500; background: var(--surface-2); color: var(--ink-2); text-transform: capitalize; }
+.pill.good { background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--ink); }
+.pill.warning { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--ink); }
+.pill.serious { background: color-mix(in srgb, var(--serious) 18%, transparent); color: var(--ink); }
+.pill.critical { background: color-mix(in srgb, var(--critical) 16%, transparent); color: var(--ink); }
+.pill.accent { background: var(--accent-bg); color: var(--ink); }
+.ok { color: var(--good); } .err { color: var(--critical); }
+.empty { padding: 40px; text-align: center; color: var(--muted); }
+
+/* skeleton */
+.sk { background: linear-gradient(90deg, var(--surface-2) 25%, var(--grid) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.3s infinite; border-radius: 8px; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+/* guide */
+details.card summary { cursor: pointer; font-weight: 600; font-size: 15px; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+details.card summary::after { content: "+"; font-size: 20px; color: var(--muted); transition: transform .3s; }
+details[open].card summary::after { transform: rotate(45deg); }
+.guide { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-top: 14px; }
+.guide > div { border: 1px solid var(--grid); border-radius: 12px; padding: 14px; }
+.guide p { margin: 6px 0; color: var(--ink-2); font-size: 13px; }
+.guide ul, .limits { margin: 0; padding-left: 18px; font-size: 13px; color: var(--ink-2); }
+.guide li, .limits li { margin-bottom: 4px; }
+
+/* drawer */
+#drawer { position: fixed; inset: 0 0 0 auto; width: min(640px, 100%); background: var(--surface); border-left: 1px solid var(--grid); z-index: 40; overflow-y: auto; padding: 24px; transform: translateX(105%); transition: transform .45s cubic-bezier(.2,.9,.2,1); box-shadow: -20px 0 60px rgba(0,0,0,.18); }
+#drawer.open { transform: none; }
+#shade { position: fixed; inset: 0; background: var(--shade); z-index: 39; opacity: 0; pointer-events: none; transition: opacity .35s; backdrop-filter: blur(2px); }
+#shade.open { opacity: 1; pointer-events: auto; }
+.d-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
+.d-head h2 { font-size: 20px; }
+.kv { display: grid; grid-template-columns: 130px 1fr; gap: 8px 14px; font-size: 13px; }
+.kv > div:nth-child(odd) { color: var(--muted); }
+.act { border: 1px solid var(--grid); border-radius: 12px; padding: 14px; margin-bottom: 10px; transition: border-color .2s; }
+.act:hover { border-color: var(--axis); }
+.act p { margin: 4px 0 10px; font-size: 13px; color: var(--ink-2); }
+.act .form { display: grid; gap: 6px; margin-bottom: 10px; }
+.timeline { font-size: 13px; border-left: 2px solid var(--grid); margin: 8px 0 0 4px; padding-left: 16px; }
+.timeline div { margin-bottom: 10px; position: relative; }
+.timeline div::before { content: ""; position: absolute; left: -21px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--surface); }
+
+/* tooltip & toasts */
+#tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--page); padding: 8px 11px; border-radius: 10px; font-size: 12px; line-height: 1.5; opacity: 0; transition: opacity .12s; z-index: 70; white-space: pre; box-shadow: var(--shadow-hi); }
+#toasts { position: fixed; right: 16px; bottom: 16px; z-index: 80; display: grid; gap: 8px; max-width: min(420px, calc(100% - 32px)); }
+.toast { background: var(--surface); border: 1px solid var(--grid); border-left: 4px solid var(--accent); border-radius: 12px; padding: 12px 14px; font-size: 13px; box-shadow: var(--shadow-hi); animation: toastIn .4s cubic-bezier(.2,.9,.2,1); white-space: pre-line; }
+.toast.good { border-left-color: var(--good); } .toast.bad { border-left-color: var(--critical); }
+.toast.out { animation: toastOut .3s ease forwards; }
+@keyframes toastIn { from { opacity: 0; transform: translateY(12px) scale(.97); } }
+@keyframes toastOut { to { opacity: 0; transform: translateX(30px); } }
+footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 24px; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<main>
+  <header class="top">
+    <div class="logo">
+      <div class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg></div>
+      <div>
+        <h1>Velocity Ops</h1>
+        <div class="sub"><span class="live"></span><span id="meta">Connecting…</span></div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="btn primary" id="refreshBtn"><span class="ri">⟳</span> <span>Sync latest</span></button>
+      <button class="btn" id="logBtn">Action log</button>
+      <button class="btn" id="theme" aria-label="Toggle dark mode">◐</button>
+    </div>
+  </header>
+
+  <div class="bar">
+    <div class="fgroup"><span class="lbl">Brand</span><div class="seg" id="brandChips"></div></div>
+    <div class="fgroup"><span class="lbl">Period</span>
+      <div class="seg">
+        <button data-range="0">Today</button><button data-range="1">Yesterday</button><button data-range="7" aria-pressed="true">7D</button>
+        <button data-range="30">30D</button><button data-range="90">90D</button><button data-range="month">MTD</button><button data-range="all">All</button>
+      </div>
+      <input type="date" id="from" aria-label="From"> <span class="muted">→</span> <input type="date" id="to" aria-label="To">
+    </div>
+    <div class="fgroup" id="srcBox" hidden><span class="lbl">Courier panel</span>
+      <div class="seg"><button data-src="all" aria-pressed="true">All</button><button data-src="vel">Velocity</button><button data-src="kw">KwikShip</button></div>
+    </div>
+    <div class="fgroup"><span class="lbl">Payment</span>
+      <div class="seg"><button data-pay="all" aria-pressed="true">All</button><button data-pay="cod">COD</button><button data-pay="prepaid">Prepaid</button></div>
+    </div>
+    <div class="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input type="search" id="q" placeholder="Search AWB, order, phone, product, customer"></div>
+  </div>
+
+  <div class="card ask reveal">
+    <div class="field"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9zM19 14l.9 2.6 2.6.9-2.6.9L19 21l-.9-2.6-2.6-.9 2.6-.9z"/></svg>
+      <input id="ask" placeholder="Ask in plain words — e.g. “Skiip stuck parcels last 3 days”, “Wishluck NDR COD”, “yesterday's RTO”"></div>
+    <button class="btn primary" id="askBtn">Show me</button>
+    <button class="btn" id="resetBtn">Reset</button>
+    <div id="askOut">Mention a brand, a situation (NDR, RTO, stuck, late, pending, delivered…), a period (today, yesterday, 3 days, week, month), COD/prepaid, a product, or an AWB/phone.</div>
+  </div>
+
+  <div class="period" id="period"></div>
+  <section class="card vtabs reveal" id="vtabs" aria-label="Velocity tabs"></section>
+  <section class="tiles" id="tiles"></section>
+
+  <div class="grid g-2-1">
+    <div class="card reveal" style="--i:2">
+      <div class="card-h"><div><h2>Orders per day</h2><p>By current outcome · hover a bar for the breakdown</p></div>
+        <div class="legend"><span><i style="background:var(--good)"></i>Delivered</span><span><i style="background:var(--accent)"></i>In progress</span><span><i style="background:var(--critical)"></i>Needs attention</span><span><i style="background:var(--warning)"></i>RTO</span><span><i style="background:var(--neutral)"></i>Cancelled</span></div></div>
+      <div class="chart" id="daily"></div><div class="xl" id="dailyX"></div>
+    </div>
+    <div class="card reveal" style="--i:3">
+      <div class="card-h"><div><h2>Shipments by status</h2><p>Share of all shipments in range</p></div></div>
+      <div id="statusBars"></div>
+    </div>
+  </div>
+
+  <section class="card reveal" style="--i:4;margin-bottom:18px" id="situations">
+    <div class="card-h"><div><h2>Situations</h2><p>What's happening, and what you can do about it. Click any row for full details and actions.</p></div>
+      <button class="btn sm" id="csv">⤓ Export CSV</button></div>
+    <div class="tabs" id="tabs"></div>
+    <div class="explain" id="qdesc"></div>
+    <div class="row-bar"><span class="muted" id="qcount"></span><div class="bulk" id="bulk"></div></div>
+    <div class="tablewrap"><table id="qtable"></table></div>
+  </section>
+
+  <div class="grid">
+    <div class="card reveal" style="--i:5"><div class="card-h"><div><h2>Brands</h2><p>DP (delivery %) = delivered / (orders − cancelled) · RTO % = RTO / (delivered + RTO) · TAT = days from order to delivery</p></div></div><div class="tablewrap"><table id="brandTable"></table></div></div>
+    <div class="card reveal" style="--i:6"><div class="card-h"><div><h2>Couriers</h2><p>“Stuck” = label printed 24h+ ago, not picked up · TAT = days from order to delivery</p></div></div><div class="tablewrap"><table id="carrierTable"></table></div></div>
+    <div class="card reveal" style="--i:6">
+      <div class="card-h"><div><h2>Geography</h2><p>DP, RTO and TAT by where the parcel went · click a column to sort · click a row to see its orders</p></div>
+        <div class="seg"><button data-geo="state" aria-pressed="true">State</button><button data-geo="city">City</button><button data-geo="zip">Pincode</button><button data-geo="zone">Zone</button></div></div>
+      <div class="tablewrap"><table id="geoTable"></table></div>
+    </div>
+  </div>
+
+  <div class="card reveal" style="--i:7;margin-bottom:18px">
+    <div class="card-h"><div><h2>Products</h2><p>DP (delivery %) = delivered / (orders − cancelled) · click a column to sort · click a product to see its orders</p></div>
+      <div class="seg"><button data-group="title" aria-pressed="true">Product</button><button data-group="sku">SKU</button></div></div>
+    <div class="tablewrap"><table id="skuTable"></table></div>
+  </div>
+
+  <details class="card reveal" style="--i:8">
+    <summary>Playbook — what each situation means and which actions are available</summary>
+    <div class="guide" id="guide"></div>
+    <h3>Not possible via API</h3>
+    <ul class="limits">
+      <li>A parcel that's already been picked up can't be cancelled — RTO is the only option.</li>
+      <li>Courier re-assignment only works for “No courier” (pending) orders; once an AWB exists it must be cancelled first.</li>
+      <li>Reattempts can't change pincode or city — only address line, landmark and phone.</li>
+      <li>Weight discrepancies, wallet and invoices have no API — check them on the Velocity panel.</li>
+    </ul>
+  </details>
+  <footer>Velocity Ops · data from Velocity Shipping &amp; Shopify · auto-sync daily at 6:30 AM IST</footer>
+</main>
+
+<div id="shade"></div>
+<aside id="drawer" aria-label="Details"></aside>
+<div id="tip"></div>
+<div id="toasts"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const H = 3600e3;
+let now = Date.now();
+const toMs = t => typeof t === "number" ? t : Date.parse(t);
+const hrs = t => t ? (now - toMs(t)) / H : null;
+const fmt = n => Math.round(n ?? 0).toLocaleString("en-IN");
+const inr = n => "₹" + Math.round(n || 0).toLocaleString("en-IN");
+const inrShort = n => n >= 1e7 ? "₹" + (n / 1e7).toFixed(2) + " Cr" : n >= 1e5 ? "₹" + (n / 1e5).toFixed(2) + " L" : inr(n);
+const pct = (a, b) => b ? (100 * a / b).toFixed(1) + "%" : "—";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ago = h => h == null ? "" : h < 0 ? "in " + ago(-h) : h < 1 ? Math.round(h * 60) + "m" : h < 48 ? Math.round(h) + "h" : Math.round(h / 24) + "d";
+const istDay = d => new Date(d.getTime() + 5.5 * H).toISOString().slice(0, 10);
+const dayOf = t => t ? istDay(new Date(t)) : "";
+const nice = s => String(s || "").replaceAll("_", " ");
+
+// theme toggle (per-viewer convenience only)
+$("#theme").onclick = () => {
+  const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  r.dataset.theme = dark ? "light" : "dark";
+  try { localStorage.setItem("theme", r.dataset.theme); } catch {}
+};
+try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+
+// toasts
+function toast(msg, kind = "", ms = 6000) {
+  const el = Object.assign(document.createElement("div"), { className: "toast " + kind, textContent: msg });
+  $("#toasts").append(el);
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 300); }, ms);
+}
+// progress bar
+const progress = p => { const b = $("#progress"); b.style.opacity = p >= 1 ? 0 : 1; b.style.width = (p * 100) + "%"; if (p >= 1) setTimeout(() => b.style.width = 0, 450); };
+// number count-up
+function countUp(el, to, f) {
+  const from = +el.dataset.v || 0; el.dataset.v = to;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || from === to) { el.textContent = f(to); return; }
+  const t0 = performance.now(), d = 700;
+  const step = t => { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3); el.textContent = f(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+
+// ---------- statuses & actions ----------
+const PRE_PICKUP = ["pending", "ready_for_pickup", "pickup_scheduled", "not_picked"];
+const NDR = ["ndr_raised", "need_attention"];
+const MOVING = ["in_transit", "out_for_delivery", "reattempt_delivery", ...NDR];
+const isRto = r => r.st?.startsWith("rto_");
+const isShip = r => r.st !== "not_on_velocity";
+// Velocity "Orders" tabs. Needs attention = any open shipment with an NDR reason, even if it's back in transit
+// for a reattempt; Cancelled includes rejected; RTO is every rto_* status.
+const VTABS = [["all", "All", "var(--ink-2)"], ["new", "New", "var(--neutral)"], ["rts", "Ready to ship", "var(--warning)"], ["transit", "In transit", "var(--accent)"],
+  ["delivered", "Delivered", "var(--good)"], ["attention", "Needs attention", "var(--critical)"], ["rto", "RTO", "var(--serious)"], ["cancelled", "Cancelled", "var(--neutral)"]];
+function vtab(r) {
+  const st = r.st || "";
+  if (st === "not_on_velocity") return null;
+  if (st.startsWith("rto_")) return "rto";
+  if (st === "cancelled" || st === "rejected") return "cancelled";
+  if (st === "delivered") return "delivered";
+  if (st === "externally_fulfilled" || st === "lost") return "others";
+  if (st === "pending") return "new";
+  if (["ready_for_pickup", "pickup_scheduled", "not_picked"].includes(st)) return "rts";
+  if (NDR.includes(st) || (r.ndr && !isKwik(r))) return "attention";  // KwikShip's panel keeps a re-attempt that's moving again in In Transit
+  return "transit";
+}
+const isKwik = r => String(r.sid ?? "").startsWith("KW"); // KwikShip (GoKwik) shipment: only NDR re-attempt / return via API
+const tone = st => st === "delivered" ? "good" : NDR.includes(st) ? "critical" : st?.startsWith("rto_") ? "warning" : ["cancelled", "rejected"].includes(st) ? "" : st === "not_on_velocity" ? "serious" : "accent";
+const toneVar = t => t === "accent" ? "var(--accent)" : t ? `var(--${t})` : "var(--neutral)";
+
+// Every action the APIs allow. `can` decides if it applies to a row; `form` asks for inputs.
+const ACTIONS = {
+  reattempt: { label: "Reattempt delivery", danger: false,
+    desc: "Ask the courier to try again. Optionally send a new address line, landmark or phone (pincode and city can't change).",
+    can: r => NDR.includes(r.st) && r.reatt && r.awb,
+    form: [["address", "New address line (optional)"], ["landmark", "Landmark (optional)"], ["phone", "New phone (optional)"], ["comments", "Note for courier (optional)"]] },
+  rto: { label: "Return to origin (RTO)", danger: true,
+    desc: "Stop delivery and send the parcel back to the warehouse. RTO charges apply.",
+    can: r => (isKwik(r) ? NDR.includes(r.st) : MOVING.includes(r.st)) && r.awb },
+  cancel: { label: "Cancel shipment", danger: true,
+    desc: "Cancel before pickup. The AWB is voided and the parcel stays in the warehouse.",
+    can: r => !isKwik(r) && PRE_PICKUP.includes(r.st) && r.st !== "pending" && r.awb },
+  assign: { label: "Assign courier", danger: false,
+    desc: "Assign a courier and AWB (per your shipping rules) to an order that has none.",
+    can: r => !isKwik(r) && r.st === "pending" && r.sid },
+  return_pickup: { label: "Schedule return pickup", danger: true,
+    desc: "Create a reverse pickup for a delivered order — the courier collects it from the customer and brings it to the warehouse. New shipment + reverse charges.",
+    can: r => r.st === "delivered" && r.sid && r.wh?.id },
+  mark_paid: { label: "Mark paid on Shopify", danger: false,
+    desc: "Mark a delivered COD order as Paid on Shopify (check the COD remittance first).",
+    can: r => r.st === "delivered" && r.sh?.fin === "PENDING" },
+  tag: { label: "Add Shopify tag", danger: false,
+    desc: "Tag the Shopify order (e.g. rto_delivered, ndr_call_done) so the team can see it.",
+    can: r => !!r.sh && !!r.ext, form: [["tag", "Tag", "velocity_issue"]] },
+  shop_cancel: { label: "Cancel on Shopify + restock", danger: true,
+    desc: "Cancel the Shopify order and put stock back into inventory (no refund, no customer email).",
+    can: r => r.sh && !r.sh.can && ["not_on_velocity", "rejected", "cancelled", "rto_delivered", "pending"].includes(r.st) },
+};
+const actionsFor = r => Object.keys(ACTIONS).filter(k => ACTIONS[k].can(r));
+
+// Situations (queues). `why` = plain explanation, `todo` = suggested actions.
+const QUEUES = [
+  { id: "all", name: "All orders", level: "", test: () => true, age: r => hrs(r.date), ageLbl: "Order age",
+    why: "Every order in this period, including Shopify orders that never reached Velocity." },
+  { id: "stuck", name: "Stuck in warehouse", level: "critical", test: r => ["ready_for_pickup", "pickup_scheduled"].includes(r.st) && r.label && hrs(r.label) > (isKwik(r) ? 48 : 24), age: r => hrs(r.label), ageLbl: "Label age",
+    why: "Ready for pickup and the label was printed over 24 hours ago, but the courier hasn't picked it up. The parcel is likely sitting in the warehouse, or was never packed. Failed pickups are listed separately under “Pickup failed”. KwikShip has no label time, so its shipments count after 48h from creation.",
+    todo: "Check the warehouse and chase the courier for pickup. If it shouldn't ship, cancel it." },
+  { id: "ndr_ok", name: "Needs attention · can reattempt", level: "critical", test: r => vtab(r) === "attention" && r.reatt, age: r => hrs(r.lastAt), ageLbl: "Last scan",
+    why: "Delivery failed (customer unavailable, phone off, etc.) and the courier is willing to try again.",
+    todo: "Call the customer → Reattempt (with a new address/phone if needed), or RTO." },
+  { id: "ndr_no", name: "Needs attention · no reattempt", level: "serious", test: r => vtab(r) === "attention" && !r.reatt, age: r => hrs(r.lastAt), ageLbl: "Last scan",
+    why: "Delivery failed and the courier won't reattempt (attempts exhausted, or the customer cancelled via OTP).",
+    todo: "Usually needs an RTO." },
+  { id: "moving", name: "In transit", level: "", test: r => vtab(r) === "transit", age: r => hrs(r.date), ageLbl: "Order age",
+    why: "With the courier and on its way to the customer.", todo: "If the customer has refused, you can RTO mid-route." },
+  { id: "edd", name: "Late (past EDD)", level: "serious", test: r => MOVING.includes(r.st) && r.edd && toMs(r.edd) < now, age: r => hrs(r.edd), ageLbl: "Late by",
+    why: "The expected delivery date has passed and the parcel is still moving. Higher RTO risk.",
+    todo: "Escalate with the courier and update the customer. RTO if needed." },
+  { id: "nolabel", name: "Label not printed", level: "warning", test: r => r.st === "ready_for_pickup" && !r.label && hrs(r.date) > 12, age: r => hrs(r.date), ageLbl: "Order age",
+    why: "A courier/AWB was assigned 12+ hours ago but the label was never downloaded — it hasn't been packed.",
+    todo: "Nudge the packing team, or cancel." },
+  { id: "pending", name: "No courier", level: "warning", test: r => r.st === "pending" && hrs(r.date) > 2, age: r => hrs(r.date), ageLbl: "Order age",
+    why: "The order is on Velocity but no courier is assigned (serviceability or shipping-rule issue).",
+    todo: "Assign a courier. If it's cancelled on Shopify, cancel it there too." },
+  { id: "notpicked", name: "Pickup failed", level: "serious", test: r => r.st === "not_picked", age: r => hrs(r.lastAt), ageLbl: "Last scan",
+    why: "The courier marked this shipment as “not picked”.", todo: "Follow up with the courier, or cancel and re-ship." },
+  { id: "rto", name: "RTO", level: "warning", test: isRto, age: r => hrs(r.lastAt), ageLbl: "Last scan",
+    why: "Heading back to (or already back at) the warehouse.", todo: "Inspect the parcel on arrival → tag it on Shopify and restock." },
+  { id: "delivered", name: "Delivered", level: "good", test: r => r.st === "delivered", age: r => hrs(r.dlv), ageLbl: "Since delivery",
+    why: "Received by the customer.", todo: "If a return is requested, schedule a return pickup. Mark COD orders paid on Shopify." },
+  { id: "notpushed", name: "Missing on courier panel", level: "critical", test: r => r.st === "not_on_velocity" && r.sh.fs === "UNFULFILLED" && !r.sh.can && hrs(r.date) > 2, age: r => hrs(r.date), ageLbl: "Order age",
+    why: "An open Shopify order that never reached Velocity / KwikShip — it won't ship.", todo: "Sync/push it from the Velocity or KwikShip panel, or cancel it on Shopify." },
+  { id: "shopcancel", name: "Cancelled on Shopify, still shipping", level: "critical", test: r => r.sh?.can && !["cancelled", "rejected", "rto_delivered", "not_on_velocity"].includes(r.st), age: r => hrs(r.date), ageLbl: "Order age",
+    why: "The order was cancelled on Shopify but the Velocity shipment is still live.", todo: "Before pickup → Cancel shipment. After pickup → RTO." },
+  { id: "unsynced", name: "Shipped, Shopify unfulfilled", level: "serious", test: r => r.sh && r.sh.fs === "UNFULFILLED" && !r.sh.can && r.awb && !["pending", "rejected", "cancelled"].includes(r.st), age: r => hrs(r.date), ageLbl: "Order age",
+    why: "An AWB exists on Velocity but Shopify still shows the order as unfulfilled — the customer has no tracking.", todo: "Check the Velocity–Shopify sync; add a tag." },
+  { id: "rtotag", name: "RTO back, no Shopify tag", level: "warning", test: r => r.st === "rto_delivered" && r.sh && !r.sh.tags.some(t => /rto/i.test(t)), age: r => hrs(r.lastAt), ageLbl: "Since RTO",
+    why: "The RTO parcel is back at the warehouse but the Shopify order has no RTO tag.", todo: "Tag it (rto_delivered), inspect, then cancel + restock on Shopify." },
+  { id: "codpaid", name: "Delivered, Shopify pending", level: "warning", test: r => r.st === "delivered" && r.sh?.fin === "PENDING", age: r => hrs(r.dlv), ageLbl: "Since delivery",
+    why: "Delivered, but Shopify still shows payment as Pending — COD not marked paid.", todo: "Check the COD remittance in details → mark paid on Shopify." },
+  { id: "rejected", name: "Rejected", level: "", test: r => r.st === "rejected", age: r => hrs(r.date), ageLbl: "Order age",
+    why: "Rejected or cancelled before a courier was assigned.", todo: "Confirm it's cancelled on Shopify too." },
+];
+
+// ---------- state ----------
+let DATA = [], base = [], view = [], ships = [], brand = "all", pay = "all", q = "", tab = "stuck", group = "title", attF = null, vtabF = "all", geo = "state", src = "all";
+let range = { from: "", to: "" }, selected = new Set(), META = null;
+const sortState = {};
+const CACHE = new Map(); // IST day -> rows; switching periods only fetches days not seen yet
+
+function setRange(key) {
+  const today = istDay(new Date());
+  const back = n => istDay(new Date(Date.now() - n * 24 * H));
+  if (key === "all") range = { from: "2000-01-01", to: today };
+  else if (key === "month") range = { from: today.slice(0, 8) + "01", to: today };
+  else if (key === "1") range = { from: back(1), to: back(1) };
+  else range = { from: back(Math.max(0, +key - 1)), to: today };
+  $("#from").value = range.from === "2000-01-01" ? "" : range.from; $("#to").value = range.to;
+  document.querySelectorAll("[data-range]").forEach(x => x.setAttribute("aria-pressed", x.dataset.range === String(key)));
+  return load();
+}
+$("#from").onchange = $("#to").onchange = () => {
+  range = { from: $("#from").value || "2000-01-01", to: $("#to").value || istDay(new Date()) };
+  document.querySelectorAll("[data-range]").forEach(x => x.setAttribute("aria-pressed", "false"));
+  load();
+};
+
+// /data sends compact rows (dictionary-coded, epoch minutes); turn them back into row objects
+function decode({ cols, dicts, rows }) {
+  const sh = (dicts.sh || []).map(x => JSON.parse(x)), TIMES = new Set(["date", "label", "lastAt", "edd", "dlv"]);
+  return rows.map(a => {
+    const r = {};
+    cols.forEach((k, i) => {
+      const v = a[i];
+      if (v == null) r[k] = k === "items" ? [] : null;
+      else if (k === "sh") r.sh = sh[v];
+      else if (k === "whid") r.wh = { id: dicts.whid[v] };
+      else if (k === "items") r.items = v.map(([s, q, t]) => [dicts.sku[s], null, q, null, dicts.t[t]]);
+      else if (TIMES.has(k)) r[k] = v * 60000;
+      else if (dicts[k]) r[k] = dicts[k][v];
+      else r[k] = v;
+    });
+    r.full = !r.sid; // Shopify-only rows are already complete
+    return r;
+  });
+}
+// fetch full details (customer, scans, reasons) for rows about to be shown
+async function hydrate(rows) {
+  const need = rows.filter(r => !r.full && r.sid), chunks = [];
+  for (let i = 0; i < need.length; i += 500) chunks.push(need.slice(i, i + 500));
+  await Promise.all(chunks.map(async c => {
+    const full = await getJSON("/rows", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sids: c.map(r => r.sid) }) });
+    const by = Object.fromEntries(full.map(f => [f.sid, f]));
+    c.forEach(r => { if (by[r.sid]) Object.assign(r, by[r.sid], { b: r.b, full: true }); });
+  }));
+  return need.length;
+}
+
+const getJSON = async (url, opt) => { const r = await fetch(url, opt); if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 200)}`); return r.json(); };
+
+function skeleton() {
+  if (DATA.length) return;
+  $("#tiles").innerHTML = Array.from({ length: 8 }, () => '<div class="card tile"><div class="sk" style="height:14px;width:60%"></div><div class="sk" style="height:28px;width:45%;margin:12px 0 8px"></div><div class="sk" style="height:12px;width:70%"></div></div>').join("");
+  $("#daily").innerHTML = '<div class="sk" style="position:absolute;inset:0"></div>';
+  $("#statusBars").innerHTML = Array.from({ length: 7 }, () => '<div class="sk" style="height:12px;margin:12px 0"></div>').join("");
+}
+
+// One day per request (small responses, cached per day), 8 at a time.
+let loadSeq = 0;
+async function load(force = false, quiet = false) {
+  const seq = ++loadSeq;
+  if (force) CACHE.clear();
+  if (!quiet) { skeleton(); progress(.05); setStale(true); $("#period").innerHTML = `<b>Loading ${esc(periodText())}…</b>`; }
+  try {
+    META = await getJSON("/meta", { cache: "no-store" });
+    const m = META;
+    const lo = m.range[0] && range.from < m.range[0] ? m.range[0] : range.from, hi = m.range[1] && range.to > m.range[1] ? m.range[1] : range.to, days = [];
+    if (m.range[0]) for (let d = new Date(lo + "T00:00:00Z"); d.toISOString().slice(0, 10) <= hi; d = new Date(d.getTime() + 24 * H)) days.push(d.toISOString().slice(0, 10));
+    const todo = days.filter(d => !CACHE.has(d)); let done = 0;
+    $("#meta").textContent = todo.length ? `Loading ${todo.length} day${todo.length > 1 ? "s" : ""}…` : "Loading…";
+    const next = async () => { while (todo.length) { const d = todo.shift(); CACHE.set(d, decode(await getJSON(`/data?from=${d}&to=${d}&v=4`, force || quiet ? { cache: "reload" } : {}))); progress(.1 + .85 * (++done / (done + todo.length))); } };
+    await Promise.all(Array.from({ length: 8 }, next));
+    if (seq !== loadSeq) return; // a newer load started
+    now = Date.now(); DATA = days.flatMap(d => CACHE.get(d) || []); selected.clear();
+    const brands = [...new Set([...m.brands, ...DATA.map(r => r.b)])];
+    if (brand !== "all" && !brands.includes(brand)) brand = "all";
+    $("#brandChips").innerHTML = ["all", ...brands].map(b => `<button data-brand="${esc(b)}" aria-pressed="${b === brand}">${b === "all" ? "All" : esc(b)}</button>`).join("");
+    const last = Math.max(0, ...Object.values(m.pulled));
+    $("#meta").textContent = `${fmt(DATA.filter(isShip).length)} shipments · ${range.from === "2000-01-01" ? (m.range[0] || "start") : range.from} → ${range.to} · synced ${last ? ago((Date.now() - last * 1000) / H) + " ago" : "never"}`;
+    const keepSel = new Set(selected), y = scrollY;
+    render(); setStale(false); progress(1);
+    if (quiet) { keepSel.forEach(k => selected.add(k)); renderQueue(); scrollTo(0, y); } // background refresh: keep the user's place
+  } catch (err) { setStale(false); $("#meta").textContent = "Couldn't load data: " + err.message; progress(1); toast("Couldn't load data: " + err.message, "bad"); }
+}
+
+$("#refreshBtn").onclick = async () => {
+  const btn = $("#refreshBtn"); btn.disabled = true; btn.querySelector(".ri").classList.add("spin"); btn.lastElementChild.textContent = "Syncing (1–4 min)…";
+  try {
+    const res = await (await fetch("/cron?days=3", { method: "POST" })).json();
+    if (!res.length) { toast("Already synced in the last 3 minutes — auto-sync runs every 5 min.", "good"); throw "skip"; }
+    const bad = res.filter(x => x.error);
+    toast(`Sync complete: ${res.length - bad.length}/${res.length} parts updated.` + (bad.length ? "\nFailed: " + bad.map(x => `${x.brand} ${x.unit}`).join(", ").slice(0, 300) : ""), bad.length ? "bad" : "good", 9000);
+  } catch (err) { if (err !== "skip") toast("Sync failed: " + err, "bad"); }
+  btn.disabled = false; btn.querySelector(".ri").classList.remove("spin"); btn.lastElementChild.textContent = "Sync latest"; load(true);
+};
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-brand]"), p = e.target.closest("[data-pay]"), t = e.target.closest("[data-tab]");
+  const rg = e.target.closest("[data-range]"), g = e.target.closest("[data-group]"), tile = e.target.closest("[data-goto]");
+  if (b) { brand = b.dataset.brand; press("[data-brand]", b); render(); }
+  if (p) { pay = p.dataset.pay; press("[data-pay]", p); render(); }
+  if (t) { tab = t.dataset.tab; selected.clear(); renderQueue(); }
+  if (rg) setRange(rg.dataset.range);
+  if (g) { group = g.dataset.group; press("[data-group]", g); renderProducts(); }
+  if (e.target.closest("[data-attempts]")) return openAttempts();
+  if (e.target.closest("[data-tat]")) return openTat();
+  const sb = e.target.closest("[data-src]");
+  if (sb) { src = sb.dataset.src; press("[data-src]", sb); return render(); }
+  const gb = e.target.closest("[data-geo]");
+  if (gb) { geo = gb.dataset.geo; press("[data-geo]", gb); return renderGeo(); }
+  if (e.target.closest("[data-attclear]")) { attF = null; return render(); }
+  const vt = e.target.closest("[data-vtab]");
+  if (vt) { vtabF = vt.dataset.vtab; tab = "all"; selected.clear(); return render(); }
+  if (tile) { tab = tile.dataset.goto; selected.clear(); renderQueue(); $("#situations").scrollIntoView({ behavior: "smooth", block: "start" }); }
+});
+const press = (sel, on) => document.querySelectorAll(sel).forEach(x => x.setAttribute("aria-pressed", x === on));
+let qTimer;
+$("#q").addEventListener("input", e => { clearTimeout(qTimer); qTimer = setTimeout(() => { q = e.target.value.trim().toLowerCase(); render(); }, 180); });
+
+const STALE = ["#vtabs", "#tiles", "#geoTable", "#daily", "#statusBars", "#situations", "#brandTable", "#carrierTable", "#skuTable"];
+const setStale = on => STALE.forEach(sel => $(sel).closest(".card:not(.tile), .tiles")?.classList.toggle("stale", on && DATA.length > 0));
+const fmtDay = d => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+function periodText() {
+  const from = range.from === "2000-01-01" ? META?.range?.[0] : range.from;
+  if (!from) return "all data";
+  const n = Math.round((Date.parse(range.to) - Date.parse(from)) / 864e5) + 1;
+  return (from === range.to ? fmtDay(from) : `${fmtDay(from)} – ${fmtDay(range.to)}`) + ` · ${n} day${n > 1 ? "s" : ""}`;
+}
+
+function render() {
+  $("#period").innerHTML = `<b>Showing ${esc(periodText())}</b><span>All metrics, charts and tables below are for orders placed in this period${brand !== "all" ? " · " + esc(brand) : ""}${pay !== "all" ? " · " + pay.toUpperCase() : ""}${src !== "all" ? " · " + (src === "kw" ? "KwikShip" : "Velocity") + " only" : ""}${q ? " · search “" + esc(q) + "”" : ""}</span>${attF != null ? ` <span class="chipx">${esc(attLabel(attF))} only <button data-attclear aria-label="Clear attempts filter">✕</button></span>` : ""}${vtabF !== "all" ? ` <span class="chipx">${esc((VTABS.find(t => t[0] === vtabF) || [, "On the way"])[1])} only <button data-vtab="all" aria-label="Show all tabs">✕</button></span>` : ""}`;
+  $("#srcBox").hidden = !DATA.some(isKwik);
+  base = DATA.filter(r => (brand === "all" || r.b === brand) && (src === "all" || (src === "kw") === isKwik(r)) && (pay === "all" || (pay === "cod") === !!r.cod) && (attF == null || attBucket(r) === attF) &&
+    (!q || [r.awb, r.oid, r.phone, r.name, r.ext, r.city, r.zip, r.state, ...(r.items || []).flatMap(i => [i[0], i[4]])].some(v => v && String(v).toLowerCase().includes(q))));
+  view = vtabF === "all" ? base : vtabF === "onway" ? base.filter(r => ON_WAY.includes(vtab(r))) : base.filter(r => vtab(r) === vtabF);
+  ships = view.filter(isShip);
+  renderVtabs();
+  renderTiles(); renderQueue(); renderStatus(); renderDaily(); renderProducts();
+  renderGroup("#carrierTable", r => [r.carrier || "Unassigned"], "Courier");
+  renderGroup("#brandTable", r => [r.b], "Brand");
+  renderGeo();
+}
+
+const ICONS = {
+  repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
+  box: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  truck: '<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.6"/><circle cx="17" cy="17.5" r="1.6"/>',
+  alert: '<path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+  rupee: '<path d="M6 3h12M6 8h12M6 13l8.5 8M6 13h3a5 5 0 0 0 0-10"/>',
+  pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  sync: '<path d="M21 12a9 9 0 0 1-15.5 6.3L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.3L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/>',
+};
+const icon = k => `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
+
+// ---------- delivery attempts (attempt_count from the courier, via Velocity) ----------
+const ATT_MAX = 4; // the tile groups 4+ together; the panel lists every count
+const attBucket = r => +r.att || 0;
+const attLabel = n => n === 0 ? "Not attempted yet" : `${n} attempt${n > 1 ? "s" : ""}`;
+// Attempts are counted over In transit shipments only, so the buckets add up to the In transit tab
+const ON_WAY = ["transit", "attention"];
+const transitShips = () => base.filter(r => isShip(r) && ON_WAY.includes(vtab(r)));
+function renderAttemptsTile() {
+  const el = $("#tiles .att"); if (!el) return;
+  const tr = transitShips(), n = tr.length, by = [0, 0, 0, 0];
+  tr.forEach(r => by[Math.min(+r.att || 0, 3)]++);
+  const rows = [["0×", by[0], "Not attempted yet"], ["1×", by[1], "1 attempt"], ["2×", by[2], "2 attempts"], ["3+", by[3], "3 or more attempts"]];
+  const max = Math.max(1, ...by);
+  el.querySelector(".att-rows").innerHTML = rows.map(([k, v, l], i) => `<div class="att-row" data-tip="${esc(l)}: ${fmt(v)} in transit\n${pct(v, n)} of in transit"><span class="k">${k}</span><span class="bar"><i data-w="${100 * v / max}" style="transition-delay:${i * 60}ms"></i></span><span class="n">${fmt(v)}</span></div>`).join("");
+  const att = tr.filter(r => vtab(r) === "attention").length;
+  el.querySelector(".s").textContent = n ? `of ${fmt(n)} on the way (In transit ${fmt(n - att)} + Needs attention ${fmt(att)})` : "Nothing on the way in this period";
+  requestAnimationFrame(() => requestAnimationFrame(() => el.querySelectorAll(".bar i").forEach(b => b.style.width = b.dataset.w + "%")));
+}
+function openAttempts() {
+  const tr = transitShips(), total = tr.length, by = {}, couriers = {};
+  tr.forEach(r => {
+    const a = +r.att || 0, x = by[a] ||= { a, n: 0, tr: 0, na: 0, ofd: 0, late: 0, cod: 0, codv: 0 };
+    x.n++; vtab(r) === "attention" ? x.na++ : x.tr++; if (r.st === "out_for_delivery") x.ofd++; if (r.edd && toMs(r.edd) < now) x.late++; if (r.cod) { x.cod++; x.codv += r.amt; }
+    const k = r.carrier || "Unassigned", c = couriers[k] ||= { k, n: 0, sum: 0, b: [0, 0, 0, 0] }; c.n++; c.sum += a; c.b[Math.min(a, 3)]++;
+  });
+  const st = Object.values(by).sort((p, q) => p.a - q.a), cs = Object.values(couriers).sort((p, q) => q.n - p.n);
+  $("#drawer").innerHTML = `
+    <div class="d-head"><div><div class="muted">${esc(periodText())}${brand !== "all" ? " · " + esc(brand) : ""}</div><h2>Delivery attempts · on the way</h2></div><button class="btn sm" data-close>✕ Close</button></div>
+    <p class="muted" style="font-size:13px">Every shipment still on its way to the customer, by how many delivery attempts the courier (Delhivery and others, via Velocity) has made — same count Velocity shows. Velocity moves a shipment to "Needs attention" after any failed attempt, even while it's out again, so repeat attempts sit there. Rows add up to In transit + Needs attention. Click a row to list those shipments.</p>
+    <div class="tablewrap"><table><thead><tr><th>Attempts</th><th class="num">On the way</th><th class="num">Share</th><th class="num">In transit tab</th><th class="num">Needs attention tab</th><th class="num">Out for delivery</th><th class="num">Past EDD</th><th class="num">COD</th><th class="num">COD value</th></tr></thead><tbody>
+    ${st.map(x => `<tr class="clickable" data-att="${x.a}"><td><b>${esc(attLabel(x.a))}</b></td><td class="num"><b>${fmt(x.n)}</b></td><td class="num">${pct(x.n, total)}</td><td class="num">${fmt(x.tr)}</td><td class="num">${fmt(x.na)}</td><td class="num">${fmt(x.ofd)}</td><td class="num">${fmt(x.late)}</td><td class="num">${fmt(x.cod)}</td><td class="num">${inr(x.codv)}</td></tr>`).join("") || '<tr><td colspan="9" class="empty">Nothing on the way in this period.</td></tr>'}
+    <tr><td><b>Total on the way</b></td><td class="num"><b>${fmt(total)}</b></td><td></td><td class="num">${fmt(st.reduce((s, x) => s + x.tr, 0))}</td><td class="num">${fmt(st.reduce((s, x) => s + x.na, 0))}</td><td colspan="4"></td></tr></tbody></table></div>
+    <h3>By courier</h3>
+    <div class="tablewrap"><table><thead><tr><th>Courier</th><th class="num">On the way</th><th class="num">0×</th><th class="num">1×</th><th class="num">2×</th><th class="num">3+</th><th class="num">Avg</th></tr></thead><tbody>
+    ${cs.map(c => `<tr><td>${esc(c.k)}</td><td class="num">${fmt(c.n)}</td>${c.b.map(v => `<td class="num">${fmt(v)}</td>`).join("")}<td class="num">${(c.sum / c.n).toFixed(2)}</td></tr>`).join("") || '<tr><td colspan="7" class="empty">—</td></tr>'}
+    </tbody></table></div>`;
+  openPanel();
+  $("#drawer").onclick = e => {
+    if (e.target.closest("[data-close]")) return closeDrawer();
+    const row = e.target.closest("tr[data-att]"); if (!row) return;
+    attF = +row.dataset.att; vtabF = "onway"; tab = "all"; selected.clear(); closeDrawer(); render();
+    $("#situations").scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+}
+
+function dpOf(rows) {
+  let n = 0, d = 0; rows.forEach(r => { if (vtab(r) !== "cancelled") { n++; if (r.st === "delivered") d++; } });
+  return n ? 100 * d / n : -1;
+}
+const dpTxt = p => p < 0 ? "—" : p.toFixed(1) + "%";
+
+function renderVtabs() {
+  const sh = base.filter(isShip), c = {}; sh.forEach(r => { const t = vtab(r); if (t) c[t] = (c[t] || 0) + 1; });
+  const n = sh.length, del = c.delivered || 0, rto = c.rto || 0;
+  const subs = {
+    all: inrShort(sh.reduce((s, r) => s + r.amt, 0)) + " order value",
+    new: "no courier assigned yet",
+    rts: fmt(sh.filter(QUEUES[1].test).length) + " stuck 24h+",
+    transit: fmt(sh.filter(r => r.st === "out_for_delivery" && vtab(r) === "transit").length) + " out for delivery",
+    delivered: `DP ${dpTxt(dpOf(sh))} · COD ${dpTxt(dpOf(sh.filter(r => r.cod)))} · Prepaid ${dpTxt(dpOf(sh.filter(r => !r.cod)))}`,
+    attention: fmt(sh.filter(r => vtab(r) === "attention" && r.reatt).length) + " can reattempt",
+    rto: pct(rto, del + rto) + " RTO rate",
+    cancelled: "incl. rejected",
+  };
+  if (!$("#vtabs .vtab")) $("#vtabs").innerHTML = VTABS.map(([k, l, tn]) => `<button class="vtab" data-vtab="${k}" style="--tone:${tn}"><div class="vl"><i></i>${l}</div><div class="vv">0</div><div class="vs"></div></button>`).join("");
+  VTABS.forEach(([k]) => {
+    const el = $(`#vtabs [data-vtab="${k}"]`);
+    el.setAttribute("aria-pressed", k === vtabF);
+    el.querySelector(".vs").textContent = subs[k];
+    countUp(el.querySelector(".vv"), k === "all" ? n : c[k] || 0, fmt);
+  });
+}
+
+function renderTiles() {
+  const n = ships.length, c = s => ships.filter(r => r.st === s).length;
+  const cnt = id => view.filter(QUEUES.find(x => x.id === id).test).length;
+  const del = c("delivered"), rto = ships.filter(isRto).length;
+  const ndr = ships.filter(r => vtab(r) === "attention");
+  const risk = [...ndr, ...ships.filter(isRto)].filter(r => r.cod).reduce((s, r) => s + r.amt, 0);
+  const mism = cnt("notpushed") + cnt("shopcancel") + cnt("unsynced");
+  const T = [ // [label, value, format, sub, tone, goto, icon]
+    ["COD at risk", risk, inrShort, "COD value in Needs attention + RTO", "var(--serious)", "ndr_ok", "rupee"],
+    ["Stuck", cnt("stuck"), fmt, `Label 24h+ old · of ${fmt(ships.filter(r => PRE_PICKUP.includes(r.st) && r.st !== "pending").length)} ready to ship`, cnt("stuck") ? "var(--critical)" : "var(--neutral)", "stuck", "pause"],
+    ["Past EDD", cnt("edd"), fmt, "Still moving past promised date", cnt("edd") ? "var(--serious)" : "var(--neutral)", "edd", "clock"],
+    ["Out of sync", mism, fmt, "Shopify ↔ Velocity mismatch", mism ? "var(--warning)" : "var(--neutral)", cnt("shopcancel") ? "shopcancel" : cnt("notpushed") ? "notpushed" : "unsynced", "sync"],
+  ];
+  if (!$("#tiles .tile .v")) $("#tiles").innerHTML = T.map((_, i) => `<div class="card tile reveal" style="--i:${i}"><div class="l"><span class="ic"></span><span class="t"></span></div><div class="v"></div><div class="s"></div><span class="go">→</span></div>`).join("") +
+    `<div class="card tile tat reveal" style="--i:5;--tone:var(--good)" data-tat title="Delivery TAT breakdown"><div class="l"><span class="ic">${icon("clock")}</span><span class="t">Avg TAT (order → delivered)</span></div><div class="v"></div><div class="s"></div><span class="go">→</span></div>` +
+    `<div class="card tile att reveal" style="--i:4;--tone:var(--accent-2)" data-attempts title="Full attempt breakdown"><div class="l"><span class="ic">${icon("repeat")}</span><span class="t">Delivery attempts</span></div><div class="att-rows"></div><div class="s"></div><span class="go">→</span></div>`;
+  renderAttemptsTile(); renderTatTile();
+  $("#tiles").querySelectorAll(".tile:not(.att):not(.tat)").forEach((el, i) => {
+    const [l, v, f, s, tn, go, ic] = T[i];
+    el.style.setProperty("--tone", tn); el.dataset.goto = go; el.title = "Open list";
+    el.querySelector(".ic").innerHTML = icon(ic); el.querySelector(".t").textContent = l; el.querySelector(".s").textContent = s;
+    countUp(el.querySelector(".v"), v, f);
+  });
+}
+
+function renderStatus() {
+  const cnt = {}; ships.forEach(r => cnt[r.st] = (cnt[r.st] || 0) + 1);
+  const rows = Object.entries(cnt).sort((a, b) => b[1] - a[1]), max = rows[0]?.[1] || 1;
+  $("#statusBars").innerHTML = rows.map(([s, v], i) =>
+    `<div class="hbar" data-tip="${esc(nice(s))}\n${fmt(v)} shipments · ${pct(v, ships.length)}"><span class="name">${esc(nice(s))}</span><div class="track"><div class="fill" style="--i:${i};background:${toneVar(tone(s))}" data-w="${100 * v / max}"></div></div><span class="n">${fmt(v)}</span></div>`).join("") || '<p class="empty">No shipments in this period.</p>';
+  requestAnimationFrame(() => requestAnimationFrame(() => $("#statusBars").querySelectorAll(".fill").forEach(f => f.style.width = f.dataset.w + "%")));
+}
+
+function renderDaily() {
+  const OUT = [["dlv", "Delivered", "var(--good)"], ["prog", "In progress", "var(--accent)"], ["ndr", "Needs attention", "var(--critical)"], ["rto", "RTO", "var(--warning)"], ["can", "Cancelled", "var(--neutral)"]];
+  const bucket = r => ({ delivered: "dlv", attention: "ndr", rto: "rto", cancelled: "can" })[vtab(r)] || "prog";
+  const cnt = {}; ships.forEach(r => { const d = dayOf(r.date); if (!d) return; const x = cnt[d] ||= { n: 0 }; x.n++; x[bucket(r)] = (x[bucket(r)] || 0) + 1; });
+  const days = Object.keys(cnt).sort(), rawMax = Math.max(1, ...days.map(d => cnt[d].n));
+  const mag = Math.pow(10, Math.floor(Math.log10(rawMax))), max = [1, 2, 4, 5, 8, 10].map(k => k * mag).find(v => v >= rawMax);
+  const lines = [0, .25, .5, .75, 1].map(f => `<div class="gl" style="bottom:${f * 100}%"><span>${fmt(max * f)}</span></div>`).join("");
+  const every = Math.ceil(days.length / 12);
+  $("#daily").classList.remove("on");
+  $("#daily").innerHTML = lines + `<div class="cols">${days.map((d, i) => {
+    const x = cnt[d];
+    const tip = `${new Date(d + "T00:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })} — ${fmt(x.n)} orders\n` + OUT.filter(([k]) => x[k]).map(([k, l]) => `${l}: ${fmt(x[k])}`).join("\n");
+    return `<div class="col" data-tip="${esc(tip)}" style="height:${100 * x.n / max}%">${OUT.filter(([k]) => x[k]).map(([k, , c]) => `<div class="seg-b" style="--i:${i};flex:${x[k]};background:${c}"></div>`).join("")}</div>`;
+  }).join("")}</div>` + (days.length ? "" : '<p class="empty" style="position:absolute;inset:0">No orders in this period.</p>');
+  $("#dailyX").innerHTML = days.map((d, i) => `<span>${i % every ? "" : new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>`).join("");
+  requestAnimationFrame(() => requestAnimationFrame(() => $("#daily").classList.add("on")));
+}
+
+// ---------- situation table ----------
+const curQ = () => QUEUES.find(x => x.id === tab);
+const queueRows = Q => view.filter(Q.test).sort((a, b) => (Q.age(b) ?? -1e9) - (Q.age(a) ?? -1e9));
+const rowKey = r => r.sid || r.ext;
+
+function renderQueue() {
+  $("#tabs").innerHTML = QUEUES.map(Q => `<button class="tab" data-tab="${Q.id}" aria-pressed="${Q.id === tab}">${Q.level ? `<span class="dot ${Q.level}"></span>` : ""}${Q.name}<span class="cnt">${fmt(view.filter(Q.test).length)}</span></button>`).join("");
+  const Q = curQ(), rows = queueRows(Q), shown = rows.slice(0, 500);
+  $("#qdesc").innerHTML = `<div><b>What it means</b>${esc(Q.why)}</div>` + (Q.todo ? `<div><b>What to do</b>${esc(Q.todo)}</div>` : "");
+  $("#qcount").textContent = rows.length > 500 ? `Showing the oldest 500 of ${fmt(rows.length)} — export CSV for all` : `${fmt(rows.length)} order${rows.length === 1 ? "" : "s"}`;
+  $("#qtable").innerHTML = `<thead><tr><th><input type="checkbox" id="selAll" aria-label="Select all"></th><th>Brand</th><th>Order</th><th>AWB</th><th class="num">${Q.ageLbl}</th><th>Status</th><th>Shopify</th><th>Courier</th><th class="num">Amount</th><th>Customer</th><th>Product</th><th>Last scan</th><th>NDR / RTO reason</th><th class="num">Att.</th></tr></thead><tbody>` +
+    (shown.map((r, i) => `<tr class="clickable ${i < 30 ? "in" : ""} ${selected.has(rowKey(r)) ? "sel" : ""}" data-i="${i}" style="animation-delay:${Math.min(i, 30) * 12}ms">
+      <td><input type="checkbox" data-sel="${esc(rowKey(r))}" ${selected.has(rowKey(r)) ? "checked" : ""} aria-label="Select"></td>
+      <td>${esc(r.b)}</td>
+      <td>${r.store && r.ext ? `<a href="https://admin.shopify.com/store/${esc(r.store)}/orders/${esc(r.ext)}" target="_blank" rel="noopener">${esc(r.oid)}</a>` : esc(r.oid)}<div class="muted">${dayOf(r.date)}</div></td>
+      <td>${r.awb ? `<a href="https://www.velocityshipping.in/track/${esc(r.awb)}" target="_blank" rel="noopener">${esc(r.awb)}</a>` : "—"}</td>
+      <td class="num">${ago(Q.age(r))}</td>
+      <td><span class="pill ${tone(r.st)}">${esc(nice(r.st))}</span><div class="muted">${esc(nice(r.sub))}</div></td>
+      <td>${r.sh ? `${r.sh.can ? '<span class="err">Cancelled</span>' : esc(nice(r.sh.fs).toLowerCase())}<div class="muted">${esc(nice(r.sh.fin).toLowerCase())}</div>` : '<span class="muted">—</span>'}</td>
+      <td>${esc(r.carrier || "—")}</td>
+      <td class="num">${inr(r.amt)}<div class="muted">${r.cod ? "COD" : "Prepaid"}</div></td>
+      <td>${esc(r.name || "")}<div class="muted">${esc(r.phone || "")} · ${esc(r.city || "")} ${esc(r.zip || "")}</div></td>
+      <td class="wrap">${(r.items || []).map(i => `${esc(i[4])} ×${i[2]}`).join("<br>")}</td>
+      <td class="wrap">${esc(r.last || "")}<div class="muted">${esc(r.lastLoc || "")} ${r.lastAt ? "· " + ago(hrs(r.lastAt)) + " ago" : ""}</div></td>
+      <td>${esc(r.ndr || r.rto || "")}</td>
+      <td class="num">${r.att ?? ""}</td>
+    </tr>`).join("") || '<tr><td colspan="14" class="empty">Nothing here — all clear ✓</td></tr>') + "</tbody>";
+  $("#qtable").onclick = e => {
+    if (e.target.closest("a")) return;
+    const cb = e.target.closest("[data-sel]");
+    if (cb) { cb.checked ? selected.add(cb.dataset.sel) : selected.delete(cb.dataset.sel); cb.closest("tr").classList.toggle("sel", cb.checked); renderBulk(); return; }
+    if (e.target.id === "selAll") { shown.forEach(r => e.target.checked ? selected.add(rowKey(r)) : selected.delete(rowKey(r))); renderQueue(); return; }
+    const tr = e.target.closest("tr[data-i]"); if (tr) openDrawer(shown[+tr.dataset.i]);
+  };
+  renderBulk();
+  const want = tab;
+  hydrate(shown).then(n => { if (n && tab === want) renderQueue(); }).catch(err => toast("Couldn't load row details: " + err.message, "bad"));
+}
+
+// bulk actions: only those valid for every selected row
+function renderBulk() {
+  const rows = view.filter(r => selected.has(rowKey(r)));
+  if (!rows.length) { $("#bulk").innerHTML = '<span class="muted">Select rows to act on them together</span>'; return; }
+  const common = Object.keys(ACTIONS).filter(k => rows.every(r => ACTIONS[k].can(r)));
+  $("#bulk").innerHTML = `<b>${rows.length} selected</b> ` + (common.length ? common.map(k => `<button class="btn sm ${ACTIONS[k].danger ? "danger" : ""}" data-bulk="${k}">${ACTIONS[k].label}</button>`).join(" ") : '<span class="muted">no action applies to all of them</span>') +
+    ` <button class="btn sm" data-clear>Clear</button>`;
+}
+$("#bulk").onclick = e => {
+  if (e.target.closest("[data-clear]")) { selected.clear(); renderQueue(); return; }
+  const k = e.target.closest("[data-bulk]")?.dataset.bulk; if (!k) return;
+  const rows = view.filter(r => selected.has(rowKey(r)));
+  const opts = askForm(k); if (opts === null) return;
+  runAction(k, rows, opts).then(() => { selected.clear(); renderQueue(); });
+};
+
+function askForm(k) {
+  const A = ACTIONS[k], opts = {};
+  for (const [key, label, def] of A.form || []) {
+    const v = prompt(`${A.label}\n${label}:`, def || ""); if (v === null) return null; if (v) opts[key] = v;
+  }
+  return opts;
+}
+
+async function runAction(k, rows, opts) {
+  const A = ACTIONS[k];
+  const byBrand = {}; rows.forEach(r => (byBrand[r.b] ||= []).push(r));
+  const summary = Object.entries(byBrand).map(([b, rs]) => `${b}: ${rs.length}`).join(", ");
+  if (!confirm(`${A.label}\n${summary} order(s)\n\n${A.desc}\n\nThis is sent to ${["tag", "mark_paid", "shop_cancel"].includes(k) ? "Shopify" : "Velocity"} immediately. Continue?`)) return null;
+  const results = [];
+  for (const [b, rs] of Object.entries(byBrand)) {
+    try {
+      const res = await (await fetch("/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ brand: b, action: k, targets: rs.map(rowKey), opts }) })).json();
+      results.push(...(Array.isArray(res) ? res : [{ ok: false, res }]));
+    } catch (err) { results.push({ ok: false, res: { error: String(err) } }); }
+  }
+  const ok = results.filter(x => x.ok).length, bad = results.filter(x => !x.ok);
+  toast(`${A.label}: ${ok} succeeded, ${bad.length} failed.` + (bad.length ? "\n" + bad.slice(0, 3).map(x => `${x.target || ""}: ${JSON.stringify(x.res).slice(0, 160)}`).join("\n") : "") + "\nNew status appears after the next sync.", bad.length ? "bad" : "good", 10000);
+  return results;
+}
+
+$("#csv").onclick = async () => {
+  const btn = $("#csv"); btn.disabled = true; btn.textContent = "Preparing…";
+  try { await hydrate(queueRows(curQ())); } finally { btn.disabled = false; btn.textContent = "⤓ Export CSV"; }
+  const cols = ["b", "oid", "ext", "awb", "st", "sub", "carrier", "amt", "cod", "name", "phone", "city", "zip", "ndr", "rto", "att", "reatt", "label", "edd", "last", "lastAt", "date"];
+  const cell = v => `"${String(v ?? "").replaceAll('"', '""')}"`;
+  const csv = [[...cols, "shopify", "products"].join(","), ...queueRows(curQ()).map(r => [...cols.map(c => cell(r[c])), cell(r.sh ? `${r.sh.can ? "CANCELLED" : r.sh.fs}/${r.sh.fin}` : ""), cell((r.items || []).map(i => `${i[4]} x${i[2]}`).join("; "))].join(","))].join("\n");
+  Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" })), download: `${tab}-${brand}-${range.from}_${range.to}.csv` }).click();
+};
+
+// ---------- detail drawer ----------
+async function openDrawer(r) {
+  if (!r.full) { $("#drawer").innerHTML = '<div class="sk" style="height:420px"></div>'; openPanel(); await hydrate([r]); }
+  const acts = actionsFor(r);
+  $("#drawer").innerHTML = `
+    <div class="d-head"><div><div class="muted">${esc(r.b)}</div><h2>${esc(r.oid)}</h2><span class="pill ${tone(r.st)}">${esc(nice(r.st))}</span></div><button class="btn sm" data-close>✕ Close</button></div>
+    <div class="kv">
+      <div>AWB</div><div>${r.awb ? `<a href="https://www.velocityshipping.in/track/${esc(r.awb)}" target="_blank" rel="noopener">${esc(r.awb)}</a>` : "—"} ${r.rto_awb ? `(RTO AWB ${esc(r.rto_awb)})` : ""}</div>
+      <div>Shopify</div><div>${r.store && r.ext ? `<a href="https://admin.shopify.com/store/${esc(r.store)}/orders/${esc(r.ext)}" target="_blank" rel="noopener">Open order</a> · ` : ""}${r.sh ? `${r.sh.can ? "Cancelled" : esc(nice(r.sh.fs).toLowerCase())} / ${esc(nice(r.sh.fin).toLowerCase())}` : "—"}</div>
+      <div>Order date</div><div>${r.date ? new Date(r.date).toLocaleString("en-IN") : ""}</div>
+      <div>Courier</div><div>${esc(r.carrier || "—")} ${r.zone ? "· " + esc(r.zone) : ""}</div>
+      <div>Amount</div><div>${inr(r.amt)} · ${r.cod ? "COD" : "Prepaid"}</div>
+      <div>Customer</div><div>${esc(r.name || "")} · ${esc(r.phone || "")}<br>${esc(r.street || "")}, ${esc(r.city || "")}, ${esc(r.state || "")} ${esc(r.zip || "")}</div>
+      <div>Products</div><div>${(r.items || []).map(i => `${esc(i[4])} ×${i[2]} <span class="muted">${esc(i[0] || "")} · ${inr(i[3])}</span>`).join("<br>") || "—"}</div>
+      <div>Label printed</div><div>${r.label ? new Date(r.label).toLocaleString("en-IN") + ` (${ago(hrs(r.label))} ago)` : "No"}</div>
+      <div>EDD</div><div>${r.edd ? new Date(r.edd).toLocaleDateString("en-IN") : "—"} ${r.dlv ? "· Delivered " + new Date(r.dlv).toLocaleString("en-IN") : ""}</div>
+      <div>Attempts</div><div>${r.att ?? "—"} ${r.ndr ? "· NDR: " + esc(r.ndr) : ""} ${r.rto ? "· RTO: " + esc(r.rto) : ""} ${r.reatt ? "· reattempt allowed" : ""}</div>
+      <div>Last scan</div><div>${esc(r.last || "")} ${r.lastLoc ? "· " + esc(r.lastLoc) : ""} ${r.lastAt ? "· " + new Date(r.lastAt).toLocaleString("en-IN") : ""}</div>
+      <div>Warehouse</div><div>${esc(r.wh?.name || "—")}</div>
+    </div>
+    <h3>Live info</h3>
+    ${r.awb ? `<button class="btn" id="infoBtn">Fetch tracking, charges &amp; COD remittance</button><div id="infoOut"></div>` : '<p class="muted">No AWB yet — live tracking isn\'t available.</p>'}
+    <h3>Available actions</h3>
+    ${acts.length ? acts.map(k => { const A = ACTIONS[k]; return `<div class="act"><b>${A.label}</b><p>${esc(A.desc)}</p>
+      ${A.form ? `<div class="form">${A.form.map(([key, label, def]) => `<input data-f="${key}" placeholder="${esc(label)}" value="${esc(def || "")}">`).join("")}</div>` : ""}
+      <button class="btn sm ${A.danger ? "danger" : "primary"}" data-do="${k}">${A.label}</button> <span class="res"></span></div>`; }).join("")
+      : '<p class="muted">No API action applies to this status. Use the Velocity panel or contact the courier.</p>'}
+    <p class="muted" style="font-size:12px">Every action is recorded in the Action log.</p>`;
+  openPanel();
+  $("#drawer").onclick = async e => {
+    if (e.target.closest("[data-close]")) return closeDrawer();
+    if (e.target.id === "infoBtn") return loadInfo(r);
+    const k = e.target.closest("[data-do]")?.dataset.do; if (!k) return;
+    const box = e.target.closest(".act"), opts = {};
+    box.querySelectorAll("[data-f]").forEach(i => { if (i.value.trim()) opts[i.dataset.f] = i.value.trim(); });
+    const res = await runAction(k, [r], opts);
+    if (res) { const x = res[0]; box.querySelector(".res").innerHTML = x?.ok ? '<span class="ok">✓ Done</span>' : `<span class="err">✗ ${esc(JSON.stringify(x?.res).slice(0, 200))}</span>`; }
+  };
+}
+const openPanel = () => { $("#drawer").scrollTop = 0; $("#drawer").classList.add("open"); $("#shade").classList.add("open"); };
+const closeDrawer = () => { $("#drawer").classList.remove("open"); $("#shade").classList.remove("open"); };
+$("#shade").onclick = closeDrawer;
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+async function loadInfo(r) {
+  const out = $("#infoOut"); out.innerHTML = '<div class="sk" style="height:60px;margin-top:10px"></div>';
+  try {
+    const d = await (await fetch("/info", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ brand: r.b, awb: r.awb, kw: isKwik(r) }) })).json();
+    const t = d.tracking?.result?.[r.awb]?.tracking_data || {};
+    const acts = t.shipment_track_activities || [];
+    const ch = d.charges?.data?.[0], cod = d.cod?.data?.[0];
+    out.innerHTML = `
+      <p><b>Tracking:</b> ${esc(t.shipment_status || d.tracking?.error || "—")} ${t.track_url ? `· <a href="${esc(t.track_url)}" target="_blank" rel="noopener">tracking page</a>` : ""}</p>
+      <div class="timeline">${acts.map(a => `<div><b>${esc(a.activity)}</b> · ${esc(a.location || "")}<div class="muted">${esc(a.date)}</div></div>`).join("") || '<span class="muted">No scans yet</span>'}</div>
+      <p><b>Charges:</b> ${ch?.charges ? ch.charges.map(c => `${esc(c.event_type)} ${c.transaction_type === "credit" ? "+" : "−"}${inr(c.amount_with_gst)}`).join(" · ") : esc(ch?.error || d.charges?.error || "—")}</p>
+      <p><b>COD remittance:</b> ${cod && !cod.error ? `${inr(cod.cod_amount)} · delivered ${esc(cod.delivery_date || "—")} · remitted ${esc(cod.remittance_date || "—")} · UTR ${esc(cod.utr_no || "pending")}` : esc(cod?.error || d.cod?.error || "—")}</p>`;
+  } catch (err) { out.textContent = "Error: " + err; }
+}
+
+// ---------- product / courier / brand rollups ----------
+function renderProducts() {
+  if (group === "sku") renderGroup("#skuTable", r => (r.items || []).map(i => i[0] || i[4]), "SKU");
+  else renderGroup("#skuTable", r => [...new Set((r.items || []).map(i => i[4]))], "Product");
+}
+const place = v => String(v || "").trim().toUpperCase() || "Unknown";
+// KwikShip rows carry only a pincode; borrow city/state from Velocity shipments to the same pincode
+let ZIPS = new Map(), zipsFor = null;
+function zipInfo(r) {
+  if (zipsFor !== DATA) { ZIPS = new Map(); DATA.forEach(x => x.zip && x.state && !ZIPS.has(x.zip) && ZIPS.set(String(x.zip).trim(), [x.city, x.state])); zipsFor = DATA; }
+  return ZIPS.get(String(r.zip || "").trim()) || [];
+}
+const GEO = { state: [r => [place(r.state || zipInfo(r)[1])], "State"], city: [r => [place(r.city || zipInfo(r)[0])], "City"], zip: [r => [String(r.zip || "").trim() || "Unknown"], "Pincode"], zone: [r => [r.zone || "Unknown"], "Zone"] };
+const renderGeo = () => renderGroup("#geoTable", GEO[geo][0], GEO[geo][1]);
+// TAT = days from order placed to delivered (delivered shipments only)
+function tatDays(r) {
+  if (r.st !== "delivered" || !r.dlv || !r.date) return null;
+  const d = (toMs(r.dlv) - toMs(r.date)) / 864e5;
+  return d >= 0 && d < 60 ? d : null;
+}
+function renderTatTile() {
+  const el = $("#tiles .tat"); if (!el) return;
+  const ds = ships.map(tatDays).filter(d => d != null).sort((a, b) => a - b), n = ds.length;
+  countUp(el.querySelector(".v"), n ? ds.reduce((a, b) => a + b, 0) / n : 0, v => v.toFixed(1) + " days");
+  el.querySelector(".s").textContent = n ? `median ${ds[n >> 1].toFixed(1)} d · ${pct(ds.filter(d => d <= 3).length, n)} within 3 days` : "No deliveries in this period";
+}
+function openTat() {
+  const del = ships.filter(r => tatDays(r) != null), n = del.length;
+  const B = [["≤ 1 day", 0, 1], ["1–2 days", 1, 2], ["2–3 days", 2, 3], ["3–4 days", 3, 4], ["4–5 days", 4, 5], ["5–7 days", 5, 7], ["7–10 days", 7, 10], ["10+ days", 10, 99]];
+  const bc = B.map(([l, lo, hi]) => [l, del.filter(r => { const d = tatDays(r); return d >= lo && d < hi; }).length]);
+  const by = key => {
+    const g = {}; del.forEach(r => { const k = key(r), x = g[k] ||= { k, n: 0, s: 0, f: 0 }; const d = tatDays(r); x.n++; x.s += d; if (d <= 3) x.f++; });
+    return Object.values(g).sort((a, b) => b.n - a.n).slice(0, 40);
+  };
+  const tbl = (title, rows) => `<h3>${title}</h3><div class="tablewrap"><table><thead><tr><th>${title.replace("By ", "")}</th><th class="num">Delivered</th><th class="num">Avg TAT</th><th class="num">Within 3 days</th></tr></thead><tbody>
+    ${rows.map(x => `<tr><td>${esc(x.k)}</td><td class="num">${fmt(x.n)}</td><td class="num">${(x.s / x.n).toFixed(1)} d</td><td class="num">${pct(x.f, x.n)}</td></tr>`).join("") || '<tr><td colspan="4" class="empty">—</td></tr>'}</tbody></table></div>`;
+  const max = Math.max(1, ...bc.map(b => b[1]));
+  $("#drawer").innerHTML = `
+    <div class="d-head"><div><div class="muted">${esc(periodText())}${brand !== "all" ? " · " + esc(brand) : ""}</div><h2>Delivery TAT</h2></div><button class="btn sm" data-close>✕ Close</button></div>
+    <p class="muted" style="font-size:13px">How many days a parcel took from order to delivery, for the ${fmt(n)} shipments delivered among this period's orders.</p>
+    ${bc.map(([l, v], i) => `<div class="hbar"><span class="name" style="text-transform:none">${l}</span><div class="track"><div class="fill" style="--i:${i};background:var(--good)" data-w="${100 * v / max}"></div></div><span class="n">${fmt(v)} <span class="muted" style="font-weight:400">${pct(v, n)}</span></span></div>`).join("")}
+    ${tbl("By courier", by(r => r.carrier || "Unassigned"))}${tbl("By zone", by(r => r.zone || "Unknown"))}${tbl("By state", by(r => place(r.state || zipInfo(r)[1])))}`;
+  openPanel();
+  requestAnimationFrame(() => requestAnimationFrame(() => $("#drawer").querySelectorAll(".fill").forEach(f => f.style.width = f.dataset.w + "%")));
+  $("#drawer").onclick = e => { if (e.target.closest("[data-close]")) closeDrawer(); };
+}
+
+function renderGroup(sel, keys, label) {
+  const g = {};
+  ships.forEach(r => keys(r).forEach(k => {
+    const x = g[k] ||= { k, n: 0, val: 0, del: 0, rto: 0, can: 0, ndr: 0, stuck: 0, transit: 0, nw: 0, rts: 0, oth: 0, tatS: 0, tatN: 0, cN: 0, cD: 0, pN: 0, pD: 0 };
+    x.n++; x.val += r.amt; if (r.st === "delivered") x.del++; if (isRto(r)) x.rto++; if (vtab(r) === "cancelled") x.can++;
+    const t = tatDays(r); if (t != null) { x.tatS += t; x.tatN++; }
+    if (vtab(r) !== "cancelled") { if (r.cod) { x.cN++; if (r.st === "delivered") x.cD++; } else { x.pN++; if (r.st === "delivered") x.pD++; } }
+    if (vtab(r) === "attention") x.ndr++;
+    if (QUEUES[1].test(r)) x.stuck++; if (vtab(r) === "transit") x.transit++;
+    const vt = vtab(r); if (vt === "new") x.nw++; else if (vt === "rts") x.rts++; else if (vt === "others") x.oth++;
+  }));
+  const anyOth = Object.values(g).some(x => x.oth);
+  const cols = [["k", label], ["n", "Orders"], ["val", "Value"], ["nw", "New"], ["rts", "Ready to ship"], ["transit", "In transit"], ["del", "Delivered"], ["ndr", "Attention"], ["rto", "RTO"], ["can", "Cancelled"],
+    ...(anyOth ? [["oth", "Others"]] : []), ["delPct", "DP %"], ["codDp", "COD DP %"], ["ppDp", "Prepaid DP %"], ["rtoPct", "RTO %"], ["tat", "Avg TAT"], ["stuck", "Stuck"]];
+  const rows = Object.values(g).map(x => ({ ...x, rtoPct: x.del + x.rto ? 100 * x.rto / (x.del + x.rto) : -1, delPct: x.n - x.can ? 100 * x.del / (x.n - x.can) : -1,  // DP: delivered out of orders that were not cancelled
+    tat: x.tatN ? x.tatS / x.tatN : -1, codDp: x.cN ? 100 * x.cD / x.cN : -1, ppDp: x.pN ? 100 * x.pD / x.pN : -1 }));
+  const [sk, dir] = sortState[sel] || ["n", -1];
+  rows.sort((a, b) => (a[sk] > b[sk] ? 1 : a[sk] < b[sk] ? -1 : 0) * dir);
+  const delCell = p => p < 0 ? "—" : `<span class="pill ${p >= 70 ? "good" : p >= 55 ? "warning" : "critical"}">${p.toFixed(1)}%</span>`;
+  const rtoCell = p => p < 0 ? "—" : `<span class="pill ${p >= 30 ? "critical" : p >= 18 ? "warning" : "good"}">${p.toFixed(1)}%</span>`;
+  const SHARE = new Set(["nw", "rts", "transit", "del", "ndr", "rto", "can", "oth"]);
+  const sub = (v, p) => `${fmt(v)}<div class="cs">${p}</div>`;
+  const cell = (x, k) => k === "k" ? esc(x.k) : k === "rtoPct" ? rtoCell(x.rtoPct) : k === "delPct" ? delCell(x.delPct) : k === "codDp" ? delCell(x.codDp) : k === "ppDp" ? delCell(x.ppDp) : k === "val" ? inr(x.val)
+    : k === "tat" ? (x.tat < 0 ? "—" : x.tat.toFixed(1) + " d") : SHARE.has(k) ? sub(x[k], pct(x[k], x.n)) : fmt(x[k]);
+  const t = $(sel);
+  t.innerHTML = `<thead><tr>${cols.map(([k, l]) => `<th data-sort="${k}" class="${k === "k" ? "" : "num"}">${l}${k === sk ? (dir < 0 ? " ↓" : " ↑") : ""}</th>`).join("")}</tr></thead><tbody>` +
+    (rows.slice(0, 300).map(x => `<tr class="${sel === "#skuTable" || sel === "#geoTable" ? "clickable" : ""}" data-k="${esc(x.k)}">${cols.map(([k]) => `<td class="${k === "k" ? "wrap" : "num"}">${cell(x, k)}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${cols.length}" class="empty">No data</td></tr>`) + "</tbody>";
+  t.onclick = e => {
+    const th = e.target.closest("th");
+    if (th) { const k = th.dataset.sort; sortState[sel] = [k, sk === k ? -dir : -1]; return renderGroup(sel, keys, label); }
+    const tr = e.target.closest("tr[data-k]");
+    if (tr && (sel === "#skuTable" || (sel === "#geoTable" && geo !== "zone" && tr.dataset.k !== "Unknown"))) { q = tr.dataset.k.toLowerCase(); $("#q").value = tr.dataset.k; tab = "all"; render(); $("#situations").scrollIntoView({ behavior: "smooth" }); }
+  };
+}
+
+// ---------- ask box: plain language → filters ----------
+// ponytail: keyword matcher, not an AI. Covers brand/situation/days/payment/product/number; upgrade to Claude API if phrasing gets too varied.
+const WORDS = [
+  [/atk|stuck|warehouse|pada|padi|pickup nahi|pick nahi|godown|not picked up/, "stuck"],
+  [/label/, "nolabel"],
+  [/ndr|undeliver|not delivered|deliver nahi|customer nahi mila|failed deliver|reattempt|dobara/, "ndr_ok"],
+  [/late|edd|der |delay|breach|overdue/, "edd"],
+  [/shopify.*cancel|cancel.*shopify/, "shopcancel"],
+  [/velocity pe nahi|not on velocity|missing|push nahi|sync nahi|not synced/, "notpushed"],
+  [/unfulfil|tracking nahi|no tracking/, "unsynced"],
+  [/paid|payment pending|remittance/, "codpaid"],
+  [/return pickup|reverse|customer se wapas|uthwa/, "delivered"],
+  [/rto|wapas aa|return to origin|returns?\b/, "rto"],
+  [/courier nahi|no courier|pending|assign/, "pending"],
+  [/pickup fail|not.?picked/, "notpicked"],
+  [/reject/, "rejected"],
+  [/raste|transit|ofd|out for delivery|on the way/, "moving"],
+  [/deliver/, "delivered"],
+];
+function ask(text) {
+  const t = " " + text.toLowerCase() + " ", said = [];
+  const brands = [...new Set(DATA.map(r => r.b))];
+  const b = brands.find(x => t.includes(x.toLowerCase()));
+  brand = b || "all"; if (b) said.push("Brand: " + b);
+  press("[data-brand]", document.querySelector(`[data-brand="${CSS.escape(brand)}"]`));
+  pay = /\bcod\b/.test(t) ? "cod" : /prepaid/.test(t) ? "prepaid" : "all"; if (pay !== "all") said.push("Payment: " + pay.toUpperCase());
+  const hit = WORDS.find(([re]) => re.test(t)); tab = hit ? hit[1] : "all"; said.push("Situation: " + curQ().name);
+  let rangeKey = null;
+  const m = t.match(/(\d+)\s*(din|day|days|d)\b/);
+  if (m) rangeKey = m[1]; else if (/\baaj|today/.test(t)) rangeKey = "0"; else if (/\bkal\b|yesterday/.test(t)) rangeKey = "1";
+  else if (/hafte|week/.test(t)) rangeKey = "7"; else if (/quarter|3 months/.test(t)) rangeKey = "90"; else if (/mahin|month/.test(t)) rangeKey = /is mahin|this month/.test(t) ? "month" : "30";
+  const num = t.match(/\b[a-z]{0,4}\d{6,}\b/i);
+  const prodWord = t.split(/\s+/).filter(w => w.length > 3).find(w => DATA.some(r => (r.items || []).some(i => (i[4] || "").toLowerCase().includes(w) || (i[0] || "").toLowerCase().includes(w))) &&
+    !brands.some(x => x.toLowerCase() === w) && !/deliver|return|pickup|parcel|order|shopify|velocity|payment|pending|cancel|last|days|stuck/.test(w));
+  q = (num?.[0] || prodWord || "").toLowerCase(); $("#q").value = q; if (q) said.push("Search: " + q);
+  press("[data-pay]", document.querySelector(`[data-pay="${pay}"]`));
+  const after = () => {
+    const rows = view.filter(curQ().test), n = rows.length, acts = [...new Set(rows.flatMap(actionsFor))];
+    $("#askOut").innerHTML = `<b>Understood:</b> ${said.map(esc).join(" · ")}${rangeKey ? " · Period: " + esc(range.from + " → " + range.to) : ""} → <b>${fmt(n)} orders</b>. ` +
+      `${esc(curQ().why)} ${curQ().todo ? "<b>Next step:</b> " + esc(curQ().todo) : ""}` +
+      (acts.length ? ` <b>Actions available:</b> ${acts.map(k => ACTIONS[k].label).join(", ")}.` : "");
+    $("#situations").scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  if (rangeKey) setRange(rangeKey).then(after); else { render(); after(); }
+}
+$("#askBtn").onclick = () => ask($("#ask").value);
+$("#ask").addEventListener("keydown", e => { if (e.key === "Enter") ask(e.target.value); });
+$("#resetBtn").onclick = () => { attF = null; vtabF = "all"; src = "all"; press("[data-src]", document.querySelector('[data-src="all"]')); $("#ask").value = ""; q = ""; $("#q").value = ""; brand = "all"; pay = "all"; tab = "stuck"; press("[data-pay]", document.querySelector('[data-pay="all"]')); $("#askOut").textContent = "Filters reset."; setRange("7"); };
+
+// ---------- playbook ----------
+$("#guide").innerHTML = QUEUES.filter(Q => Q.id !== "all").map(Q => {
+  const acts = Object.keys(ACTIONS).filter(k => sampleCan(Q, k));
+  return `<div><b style="display:flex;gap:8px;align-items:center">${Q.level ? `<span class="dot ${Q.level}"></span>` : ""}${Q.name}</b><p>${esc(Q.why)}</p>${Q.todo ? `<p><b>Next step:</b> ${esc(Q.todo)}</p>` : ""}
+    <ul>${acts.length ? acts.map(k => `<li><b>${ACTIONS[k].label}</b> — ${esc(ACTIONS[k].desc)}</li>`).join("") : "<li class='muted'>No direct API action — use the panel or the courier.</li>"}</ul></div>`;
+}).join("");
+// which actions a situation can offer, judged on a representative row for it
+function sampleCan(Q, k) {
+  const samples = {
+    stuck: { st: "ready_for_pickup", awb: 1, sh: { can: false } }, ndr_ok: { st: "ndr_raised", reatt: true, awb: 1, sh: {} }, ndr_no: { st: "ndr_raised", reatt: false, awb: 1, sh: {} },
+    moving: { st: "in_transit", awb: 1, sh: {} }, edd: { st: "in_transit", awb: 1, sh: {} }, nolabel: { st: "ready_for_pickup", awb: 1, sh: {} },
+    pending: { st: "pending", sid: 1, sh: { can: false } }, notpicked: { st: "not_picked", awb: 1, sh: {} }, rto: { st: "rto_delivered", awb: 1, sh: { can: false } },
+    delivered: { st: "delivered", sid: 1, wh: { id: 1 }, sh: { fin: "PENDING" } }, notpushed: { st: "not_on_velocity", sh: { can: false } },
+    shopcancel: { st: "ready_for_pickup", awb: 1, sh: { can: true } }, unsynced: { st: "in_transit", awb: 1, sh: {} },
+    rtotag: { st: "rto_delivered", sh: { can: false } }, codpaid: { st: "delivered", sid: 1, wh: { id: 1 }, sh: { fin: "PENDING" } }, rejected: { st: "rejected", sh: { can: false } },
+  };
+  const s = samples[Q.id]; if (!s) return false;
+  return !!ACTIONS[k].can({ ext: 1, ...s, sh: { tags: [], ...s.sh } });
+}
+
+// ---------- action log ----------
+$("#logBtn").onclick = async () => {
+  $("#drawer").innerHTML = '<div class="sk" style="height:300px"></div>'; openPanel();
+  const rows = await getJSON("/log");
+  $("#drawer").innerHTML = `<div class="d-head"><h2>Action log</h2><button class="btn sm" data-close>✕ Close</button></div><p class="muted">Last 200 actions sent to Velocity / Shopify.</p>
+    <div class="tablewrap"><table><thead><tr><th>Time</th><th>Brand</th><th>Action</th><th>Target</th><th>Result</th></tr></thead><tbody>
+    ${rows.map(x => `<tr><td>${esc(x.at)}</td><td>${esc(x.brand)}</td><td>${esc(nice(x.action))}</td><td>${esc(x.target)}</td><td class="wrap ${x.ok ? "ok" : "err"}">${x.ok ? "✓" : "✗"} ${esc(x.response.slice(0, 200))}</td></tr>`).join("") || '<tr><td colspan="5" class="empty">No actions taken yet.</td></tr>'}
+    </tbody></table></div>`;
+  $("#drawer").onclick = e => { if (e.target.closest("[data-close]")) closeDrawer(); };
+};
+
+// tooltip
+const tip = $("#tip");
+document.addEventListener("mousemove", e => {
+  const t = e.target.closest("[data-tip]");
+  if (!t) { tip.style.opacity = 0; return; }
+  tip.textContent = t.dataset.tip; tip.style.opacity = 1;
+  tip.style.left = Math.max(8, Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8)) + "px";
+  tip.style.top = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8) + "px";
+});
+
+setRange("7");
+
+// Live: the server syncs today every minute (yesterday every 5); quietly re-pull them while this tab is visible
+let tick = 0;
+setInterval(() => {
+  tick++;
+  if (document.hidden || $("#drawer").classList.contains("open") || selected.size) return; // don't yank data from under an open action
+  const today = istDay(new Date()), yest = istDay(new Date(Date.now() - 24 * H));
+  if (range.to < yest) return; // looking at an older period; nothing live to fetch
+  CACHE.delete(today); if (tick % 5 === 0) CACHE.delete(yest);
+  load(false, true);
+}, 60e3);
+</script>
+</body>
+</html>

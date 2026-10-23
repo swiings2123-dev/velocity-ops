@@ -1,0 +1,11 @@
+data/
+velocity.db
+brands.json
+.env
+*.log
+__pycache__/
+.vercel/
+
+.vercel
+.env*
+.access_key
