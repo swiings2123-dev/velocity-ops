@@ -253,6 +253,36 @@ details[open].card summary::after { transform: rotate(45deg); }
 @keyframes toastOut { to { opacity: 0; transform: translateX(30px); } }
 footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 24px; }
 
+/* Stock Match (inside the dashboard) */
+.btn[aria-pressed="true"] { background: var(--accent-bg); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+#stockView > * { margin-bottom: 18px; }
+.sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 12px; }
+.sin-h .pill { white-space: nowrap; flex: none; }
+.stiles { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)) !important; }
+.sin { border: 1px solid var(--grid); border-radius: 14px; padding: 14px; display: grid; gap: 8px; align-content: start; transition: border-color .2s, background .2s; }
+.sin.over { border-color: var(--accent); background: var(--accent-bg); }
+.sin-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.sin .hint { font-size: 12px; color: var(--muted); }
+.sin-drop { border: 1.5px dashed var(--axis); border-radius: 10px; padding: 11px; text-align: center; font-size: 12px; color: var(--muted); }
+.sin-f { font-size: 12.5px; color: var(--ink-2); word-break: break-word; }
+.sin-a { display: flex; gap: 6px; flex-wrap: wrap; }
+.srun { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: flex-end; }
+.fld { display: grid; gap: 4px; }
+.fld input[type=number] { width: 96px; }
+.chk { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--ink-2); max-width: 340px; }
+.warns { margin-bottom: 14px; background: color-mix(in srgb, var(--warning) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent); border-radius: 10px; padding: 8px 14px; font-size: 12.5px; color: var(--ink-2); }
+.warns ul { margin: 0; padding-left: 18px; }
+.stbl td:first-child, .stbl th:first-child { position: sticky; left: 0; background: var(--surface); z-index: 1; box-shadow: 1px 0 0 var(--grid); }
+.stbl th:first-child { background: var(--surface-2); z-index: 3; }
+.stbl th[data-sort]::after { content: ""; margin-left: 4px; opacity: .6; }
+.stbl th.asc::after { content: "▲"; } .stbl th.desc::after { content: "▼"; }
+.stbl td.neg { color: var(--critical); font-weight: 600; } .stbl td.big { font-weight: 700; }
+.stbl td.dim { color: var(--muted); }
+.formula { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; font-size: 13px; margin: 8px 0 14px; max-width: 420px; }
+.formula .tot { border-top: 1px solid var(--axis); padding-top: 6px; font-weight: 700; }
+.formula span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; }
+.howto { font-size: 13px; color: var(--ink-2); line-height: 1.7; }
+.howto code { background: var(--surface-2); padding: 1px 6px; border-radius: 6px; font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
 </style>
 </head>
@@ -269,11 +299,13 @@ footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 2
     </div>
     <div class="top-actions">
       <button class="btn primary" id="refreshBtn"><span class="ri">⟳</span> <span>Sync latest</span></button>
+      <button class="btn" id="stockBtn" aria-pressed="false" title="How many units should be on the shelf, per SKU">▦ Stock Match</button>
       <button class="btn" id="logBtn">Action log</button>
       <button class="btn" id="theme" aria-label="Toggle dark mode">◐</button>
     </div>
   </header>
 
+<div id="opsView">
   <div class="bar">
     <div class="fgroup"><span class="lbl">Brand</span><div class="seg" id="brandChips"></div></div>
     <div class="fgroup"><span class="lbl">Period</span>
@@ -337,7 +369,7 @@ footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 2
   </div>
 
   <div class="card reveal" style="--i:7;margin-bottom:18px">
-    <div class="card-h"><div><h2>Products</h2><p>DP (delivery %) = delivered / (orders − cancelled) · click a column to sort · click a product to see its orders</p></div>
+    <div class="card-h"><div><h2>Products</h2><p>DP (delivery %) = delivered / (orders − cancelled) · Avg ship cost = expected forward + RTO (on 45% of COD, 5% of prepaid orders) + COD charge (on the 55% delivered COD) + 18% GST, per order with this product; weights from the P&L sheet, “—” = weight not filled yet · click a column to sort · click a product to see its orders</p></div>
       <div class="seg"><button data-group="title" aria-pressed="true">Product</button><button data-group="sku">SKU</button></div></div>
     <div class="tablewrap"><table id="skuTable"></table></div>
   </div>
@@ -353,6 +385,8 @@ footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 2
       <li>Weight discrepancies, wallet and invoices have no API — check them on the Velocity panel.</li>
     </ul>
   </details>
+</div>
+<section id="stockView" hidden></section>
   <footer>Velocity Ops · data from Velocity Shipping &amp; Shopify · auto-sync daily at 6:30 AM IST</footer>
 </main>
 
@@ -412,7 +446,9 @@ const isShip = r => r.st !== "not_on_velocity";
 // for a reattempt; Cancelled includes rejected; RTO is every rto_* status.
 const VTABS = [["all", "All", "var(--ink-2)"], ["new", "New", "var(--neutral)"], ["rts", "Ready to ship", "var(--warning)"], ["transit", "In transit", "var(--accent)"],
   ["delivered", "Delivered", "var(--good)"], ["attention", "Needs attention", "var(--critical)"], ["rto", "RTO", "var(--serious)"], ["cancelled", "Cancelled", "var(--neutral)"]];
-function vtab(r) {
+// called many times per row on every render, so each row remembers its tab (hydrate() clears it)
+const vtab = r => r._vt !== undefined ? r._vt : (r._vt = vtabOf(r));
+function vtabOf(r) {
   const st = r.st || "";
   if (st === "not_on_velocity") return null;
   if (st.startsWith("rto_")) return "rto";
@@ -506,7 +542,7 @@ const QUEUES = [
 let DATA = [], base = [], view = [], ships = [], brand = "all", pay = "all", q = "", tab = "stuck", group = "title", attF = null, vtabF = "all", geo = "state", src = "all";
 let range = { from: "", to: "" }, selected = new Set(), META = null;
 const sortState = {};
-const CACHE = new Map(); // IST day -> rows; switching periods only fetches days not seen yet
+const CACHE = new Map(); // IST day -> {b: payload version from /meta, rows}; only new or changed days are fetched
 
 function setRange(key) {
   const today = istDay(new Date());
@@ -545,14 +581,21 @@ function decode({ cols, dicts, rows }) {
   });
 }
 // fetch full details (customer, scans, reasons) for rows about to be shown
-async function hydrate(rows) {
+async function hydrate(rows, onProgress) {
   const need = rows.filter(r => !r.full && r.sid), chunks = [];
   for (let i = 0; i < need.length; i += 500) chunks.push(need.slice(i, i + 500));
-  await Promise.all(chunks.map(async c => {
-    const full = await getJSON("/rows", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sids: c.map(r => r.sid) }) });
-    const by = Object.fromEntries(full.map(f => [f.sid, f]));
-    c.forEach(r => { if (by[r.sid]) Object.assign(r, by[r.sid], { b: r.b, full: true }); });
-  }));
+  // 3 chunks at a time (a big export is hundreds of them: all at once jammed the server and the DB pool), each retried once
+  const post = c => getJSON("/rows", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sids: c.map(r => r.sid) }) });
+  let next = 0, done = 0;
+  const worker = async () => {
+    for (let c; (c = chunks[next++]);) {
+      const full = await post(c).catch(() => post(c));
+      const by = Object.fromEntries(full.map(f => [f.sid, f]));
+      c.forEach(r => { if (by[r.sid]) Object.assign(r, by[r.sid], { b: r.b, full: true, _vt: undefined }); });
+      onProgress?.(++done, chunks.length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, chunks.length) }, worker));
   return need.length;
 }
 
@@ -565,32 +608,52 @@ function skeleton() {
   $("#statusBars").innerHTML = Array.from({ length: 7 }, () => '<div class="sk" style="height:12px;margin:12px 0"></div>').join("");
 }
 
-// One day per request (small responses, cached per day), 8 at a time.
-let loadSeq = 0;
+// One day per request, 12 at a time. The server keeps every day of the last 90 prebuilt; /meta says which version
+// each day is at, and a version the browser has seen comes straight from its HTTP cache.
+let loadSeq = 0, prefetching = false, metaAt = 0;
+const rangeDays = m => {
+  const lo = m.range[0] && range.from < m.range[0] ? m.range[0] : range.from, hi = m.range[1] && range.to > m.range[1] ? m.range[1] : range.to, days = [];
+  if (m.range[0]) for (let d = new Date(lo + "T00:00:00Z"); d.toISOString().slice(0, 10) <= hi; d = new Date(d.getTime() + 24 * H)) days.push(d.toISOString().slice(0, 10));
+  return days;
+};
+const fetchDay = async d => { const b = META.built?.[d] || 0; CACHE.set(d, { b, rows: decode(await getJSON(`/data?from=${d}&to=${d}&v=10&b=${b}`)) }); };
+function show(days, quiet) {
+  const m = META, y = scrollY;
+  now = Date.now(); DATA = days.flatMap(d => CACHE.get(d)?.rows || []); selected.clear();
+  const brands = [...new Set([...m.brands, ...DATA.map(r => r.b)])];
+  if (brand !== "all" && !brands.includes(brand)) brand = "all";
+  $("#brandChips").innerHTML = ["all", ...brands].map(b => `<button data-brand="${esc(b)}" aria-pressed="${b === brand}">${b === "all" ? "All" : esc(b)}</button>`).join("");
+  const last = Math.max(0, ...Object.values(m.pulled));
+  $("#meta").textContent = `${fmt(DATA.filter(isShip).length)} shipments · ${range.from === "2000-01-01" ? (m.range[0] || "start") : range.from} → ${range.to} · synced ${last ? ago((Date.now() - last * 1000) / H) + " ago" : "never"}`;
+  render(); setStale(false); progress(1);
+  if (quiet) scrollTo(0, y); // background refresh: keep the user's place
+}
 async function load(force = false, quiet = false) {
   const seq = ++loadSeq;
   if (force) CACHE.clear();
+  // every day of the period already in memory: show it now, then quietly pick up the days that changed since
+  if (!quiet && META && rangeDays(META).every(d => CACHE.has(d))) { show(rangeDays(META), false); if (Date.now() - metaAt > 30e3) load(false, true); return; }
   if (!quiet) { skeleton(); progress(.05); setStale(true); $("#period").innerHTML = `<b>Loading ${esc(periodText())}…</b>`; }
   try {
-    META = await getJSON("/meta", { cache: "no-store" });
-    const m = META;
-    const lo = m.range[0] && range.from < m.range[0] ? m.range[0] : range.from, hi = m.range[1] && range.to > m.range[1] ? m.range[1] : range.to, days = [];
-    if (m.range[0]) for (let d = new Date(lo + "T00:00:00Z"); d.toISOString().slice(0, 10) <= hi; d = new Date(d.getTime() + 24 * H)) days.push(d.toISOString().slice(0, 10));
-    const todo = days.filter(d => !CACHE.has(d)); let done = 0;
-    $("#meta").textContent = todo.length ? `Loading ${todo.length} day${todo.length > 1 ? "s" : ""}…` : "Loading…";
-    const next = async () => { while (todo.length) { const d = todo.shift(); CACHE.set(d, decode(await getJSON(`/data?from=${d}&to=${d}&v=4`, force || quiet ? { cache: "reload" } : {}))); progress(.1 + .85 * (++done / (done + todo.length))); } };
-    await Promise.all(Array.from({ length: 8 }, next));
-    if (seq !== loadSeq) return; // a newer load started
-    now = Date.now(); DATA = days.flatMap(d => CACHE.get(d) || []); selected.clear();
-    const brands = [...new Set([...m.brands, ...DATA.map(r => r.b)])];
-    if (brand !== "all" && !brands.includes(brand)) brand = "all";
-    $("#brandChips").innerHTML = ["all", ...brands].map(b => `<button data-brand="${esc(b)}" aria-pressed="${b === brand}">${b === "all" ? "All" : esc(b)}</button>`).join("");
-    const last = Math.max(0, ...Object.values(m.pulled));
-    $("#meta").textContent = `${fmt(DATA.filter(isShip).length)} shipments · ${range.from === "2000-01-01" ? (m.range[0] || "start") : range.from} → ${range.to} · synced ${last ? ago((Date.now() - last * 1000) / H) + " ago" : "never"}`;
-    const keepSel = new Set(selected), y = scrollY;
-    render(); setStale(false); progress(1);
-    if (quiet) { keepSel.forEach(k => selected.add(k)); renderQueue(); scrollTo(0, y); } // background refresh: keep the user's place
+    META = await getJSON(force ? "/meta?t=" + Date.now() : "/meta", { cache: "no-store" }); metaAt = Date.now();
+    const days = rangeDays(META), todo = days.filter(d => CACHE.get(d)?.b !== (META.built?.[d] || 0)), changed = todo.length; let done = 0;
+    if (!quiet) $("#meta").textContent = changed ? `Loading ${changed} day${changed > 1 ? "s" : ""}…` : "Loading…";
+    const next = async () => { while (todo.length) { await fetchDay(todo.shift()); if (!quiet) progress(.1 + .85 * (++done / (done + todo.length))); } };
+    await Promise.all(Array.from({ length: 12 }, next));
+    if (seq !== loadSeq || (quiet && !changed)) return; // a newer load started, or nothing changed
+    show(days, quiet);
+    if (!quiet) prefetch();
   } catch (err) { setStale(false); $("#meta").textContent = "Couldn't load data: " + err.message; progress(1); toast("Couldn't load data: " + err.message, "bad"); }
+}
+// After the first view, quietly keep the last 30 days in memory so 1W / 14D / 1M and any date in them open instantly.
+// ponytail: 30 days ≈ 220 MB of JS heap (90 would be ~700 MB), so low-memory phones skip it and load on demand.
+async function prefetch() {
+  if (prefetching || (navigator.deviceMemory || 8) < 4) return;
+  prefetching = true;
+  const todo = Object.keys(META.built || {}).sort().slice(-30).filter(d => !CACHE.has(d));
+  const next = async () => { while (todo.length) await fetchDay(todo.shift()).catch(() => {}); };
+  await Promise.all(Array.from({ length: 4 }, next));
+  prefetching = false;
 }
 
 $("#refreshBtn").onclick = async () => {
@@ -774,7 +837,7 @@ function renderStatus() {
 function renderDaily() {
   const OUT = [["dlv", "Delivered", "var(--good)"], ["prog", "In progress", "var(--accent)"], ["ndr", "Needs attention", "var(--critical)"], ["rto", "RTO", "var(--warning)"], ["can", "Cancelled", "var(--neutral)"]];
   const bucket = r => ({ delivered: "dlv", attention: "ndr", rto: "rto", cancelled: "can" })[vtab(r)] || "prog";
-  const cnt = {}; ships.forEach(r => { const d = dayOf(r.date); if (!d) return; const x = cnt[d] ||= { n: 0 }; x.n++; x[bucket(r)] = (x[bucket(r)] || 0) + 1; });
+  const cnt = {}; ships.forEach(r => { const d = r._day ??= dayOf(r.date); if (!d) return; const x = cnt[d] ||= { n: 0 }; x.n++; x[bucket(r)] = (x[bucket(r)] || 0) + 1; });
   const days = Object.keys(cnt).sort(), rawMax = Math.max(1, ...days.map(d => cnt[d].n));
   const mag = Math.pow(10, Math.floor(Math.log10(rawMax))), max = [1, 2, 4, 5, 8, 10].map(k => k * mag).find(v => v >= rawMax);
   const lines = [0, .25, .5, .75, 1].map(f => `<div class="gl" style="bottom:${f * 100}%"><span>${fmt(max * f)}</span></div>`).join("");
@@ -871,10 +934,12 @@ async function runAction(k, rows, opts) {
 
 $("#csv").onclick = async () => {
   const btn = $("#csv"); btn.disabled = true; btn.textContent = "Preparing…";
-  try { await hydrate(queueRows(curQ())); } finally { btn.disabled = false; btn.textContent = "⤓ Export CSV"; }
+  try { await hydrate(queueRows(curQ()), (d, n) => btn.textContent = `Preparing… ${d}/${n}`); }
+  catch (err) { return toast("Export failed: " + String(err.message || err).slice(0, 160) + " — try again, or narrow the dates.", "bad", 10000); }
+  finally { btn.disabled = false; btn.textContent = "⤓ Export CSV"; }
   const cols = ["b", "oid", "ext", "awb", "st", "sub", "carrier", "amt", "cod", "name", "phone", "city", "zip", "ndr", "rto", "att", "reatt", "label", "edd", "last", "lastAt", "date"];
   const cell = v => `"${String(v ?? "").replaceAll('"', '""')}"`;
-  const csv = [[...cols, "shopify", "products"].join(","), ...queueRows(curQ()).map(r => [...cols.map(c => cell(r[c])), cell(r.sh ? `${r.sh.can ? "CANCELLED" : r.sh.fs}/${r.sh.fin}` : ""), cell((r.items || []).map(i => `${i[4]} x${i[2]}`).join("; "))].join(","))].join("\n");
+  const csv = [[...cols, "shopify", "products", "old_awbs"].join(","), ...queueRows(curQ()).map(r => [...cols.map(c => cell(r[c])), cell(r.sh ? `${r.sh.can ? "CANCELLED" : r.sh.fs}/${r.sh.fin}` : ""), cell((r.items || []).map(i => `${i[4]} x${i[2]}`).join("; ")), cell((r.hist || []).map(h => h.awb).filter(Boolean).join("; "))].join(","))].join("\n");
   Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" })), download: `${tab}-${brand}-${range.from}_${range.to}.csv` }).click();
 };
 
@@ -892,6 +957,7 @@ async function openDrawer(r) {
       <div>Amount</div><div>${inr(r.amt)} · ${r.cod ? "COD" : "Prepaid"}</div>
       <div>Customer</div><div>${esc(r.name || "")} · ${esc(r.phone || "")}<br>${esc(r.street || "")}, ${esc(r.city || "")}, ${esc(r.state || "")} ${esc(r.zip || "")}</div>
       <div>Products</div><div>${(r.items || []).map(i => `${esc(i[4])} ×${i[2]} <span class="muted">${esc(i[0] || "")} · ${inr(i[3])}</span>`).join("<br>") || "—"}</div>
+      ${r.hist?.length ? `<div>Re-shipped (${r.hist.length})</div><div>${r.hist.map(h => `${esc(h.awb || "—")} <span class="muted">${esc(h.carrier || "")} · ${esc(nice(h.st))}${h.created ? " · created " + new Date(h.created).toLocaleDateString("en-IN") : ""}</span>`).join("<br>")}<div class="muted">This row is the latest shipment of the order; older AWBs are listed above.</div></div>` : ""}
       <div>Label printed</div><div>${r.label ? new Date(r.label).toLocaleString("en-IN") + ` (${ago(hrs(r.label))} ago)` : "No"}</div>
       <div>EDD</div><div>${r.edd ? new Date(r.edd).toLocaleDateString("en-IN") : "—"} ${r.dlv ? "· Delivered " + new Date(r.dlv).toLocaleString("en-IN") : ""}</div>
       <div>Attempts</div><div>${r.att ?? "—"} ${r.ndr ? "· NDR: " + esc(r.ndr) : ""} ${r.rto ? "· RTO: " + esc(r.rto) : ""} ${r.reatt ? "· reattempt allowed" : ""}</div>
@@ -986,28 +1052,31 @@ function openTat() {
 
 function renderGroup(sel, keys, label) {
   const g = {};
-  ships.forEach(r => keys(r).forEach(k => {
-    const x = g[k] ||= { k, n: 0, val: 0, del: 0, rto: 0, can: 0, ndr: 0, stuck: 0, transit: 0, nw: 0, rts: 0, oth: 0, tatS: 0, tatN: 0, cN: 0, cD: 0, pN: 0, pD: 0 };
+  // Products also counts Shopify orders Velocity hasn't received yet (they carry their Shopify items), so the table reconciles with Shopify
+  (sel === "#skuTable" ? view.filter(r => isShip(r) || r.items?.length) : ships).forEach(r => keys(r).forEach(k => {
+    const x = g[k] ||= { k, n: 0, val: 0, del: 0, rto: 0, can: 0, ndr: 0, stuck: 0, transit: 0, nw: 0, rts: 0, oth: 0, nov: 0, tatS: 0, tatN: 0, cN: 0, cD: 0, pN: 0, pD: 0, shS: 0, shN: 0 };
+    if (!isShip(r)) { x.n++; x.val += r.amt; if (r.sh?.can) x.can++; else x.nov++; return; }  // not on Velocity: no courier metrics
     x.n++; x.val += r.amt; if (r.st === "delivered") x.del++; if (isRto(r)) x.rto++; if (vtab(r) === "cancelled") x.can++;
     const t = tatDays(r); if (t != null) { x.tatS += t; x.tatN++; }
+    if (r.cost != null && vtab(r) !== "cancelled") { x.shS += r.cost; x.shN++; }
     if (vtab(r) !== "cancelled") { if (r.cod) { x.cN++; if (r.st === "delivered") x.cD++; } else { x.pN++; if (r.st === "delivered") x.pD++; } }
     if (vtab(r) === "attention") x.ndr++;
     if (QUEUES[1].test(r)) x.stuck++; if (vtab(r) === "transit") x.transit++;
     const vt = vtab(r); if (vt === "new") x.nw++; else if (vt === "rts") x.rts++; else if (vt === "others") x.oth++;
   }));
-  const anyOth = Object.values(g).some(x => x.oth);
-  const cols = [["k", label], ["n", "Orders"], ["val", "Value"], ["nw", "New"], ["rts", "Ready to ship"], ["transit", "In transit"], ["del", "Delivered"], ["ndr", "Attention"], ["rto", "RTO"], ["can", "Cancelled"],
-    ...(anyOth ? [["oth", "Others"]] : []), ["delPct", "DP %"], ["codDp", "COD DP %"], ["ppDp", "Prepaid DP %"], ["rtoPct", "RTO %"], ["tat", "Avg TAT"], ["stuck", "Stuck"]];
-  const rows = Object.values(g).map(x => ({ ...x, rtoPct: x.del + x.rto ? 100 * x.rto / (x.del + x.rto) : -1, delPct: x.n - x.can ? 100 * x.del / (x.n - x.can) : -1,  // DP: delivered out of orders that were not cancelled
-    tat: x.tatN ? x.tatS / x.tatN : -1, codDp: x.cN ? 100 * x.cD / x.cN : -1, ppDp: x.pN ? 100 * x.pD / x.pN : -1 }));
+  const anyOth = Object.values(g).some(x => x.oth), anyNov = Object.values(g).some(x => x.nov);
+  const cols = [["k", label], ["n", "Orders"], ["val", "Value"], ...(anyNov ? [["nov", "Not on Velocity"]] : []), ["nw", "New"], ["rts", "Ready to ship"], ["transit", "In transit"], ["del", "Delivered"], ["ndr", "Attention"], ["rto", "RTO"], ["can", "Cancelled"],
+    ...(anyOth ? [["oth", "Others"]] : []), ["delPct", "DP %"], ["codDp", "COD DP %"], ["ppDp", "Prepaid DP %"], ["rtoPct", "RTO %"], ...(sel === "#skuTable" ? [["shipC", "Avg ship cost"]] : []), ["tat", "Avg TAT"], ["stuck", "Stuck"]];
+  const rows = Object.values(g).map(x => ({ ...x, rtoPct: x.del + x.rto ? 100 * x.rto / (x.del + x.rto) : -1, delPct: x.n - x.can - x.nov ? 100 * x.del / (x.n - x.can - x.nov) : -1,  // DP: delivered out of shipped orders that were not cancelled
+    tat: x.tatN ? x.tatS / x.tatN : -1, shipC: x.shN ? x.shS / x.shN : -1, codDp: x.cN ? 100 * x.cD / x.cN : -1, ppDp: x.pN ? 100 * x.pD / x.pN : -1 }));
   const [sk, dir] = sortState[sel] || ["n", -1];
   rows.sort((a, b) => (a[sk] > b[sk] ? 1 : a[sk] < b[sk] ? -1 : 0) * dir);
   const delCell = p => p < 0 ? "—" : `<span class="pill ${p >= 70 ? "good" : p >= 55 ? "warning" : "critical"}">${p.toFixed(1)}%</span>`;
   const rtoCell = p => p < 0 ? "—" : `<span class="pill ${p >= 30 ? "critical" : p >= 18 ? "warning" : "good"}">${p.toFixed(1)}%</span>`;
-  const SHARE = new Set(["nw", "rts", "transit", "del", "ndr", "rto", "can", "oth"]);
+  const SHARE = new Set(["nov", "nw", "rts", "transit", "del", "ndr", "rto", "can", "oth"]);
   const sub = (v, p) => `${fmt(v)}<div class="cs">${p}</div>`;
   const cell = (x, k) => k === "k" ? esc(x.k) : k === "rtoPct" ? rtoCell(x.rtoPct) : k === "delPct" ? delCell(x.delPct) : k === "codDp" ? delCell(x.codDp) : k === "ppDp" ? delCell(x.ppDp) : k === "val" ? inr(x.val)
-    : k === "tat" ? (x.tat < 0 ? "—" : x.tat.toFixed(1) + " d") : SHARE.has(k) ? sub(x[k], pct(x[k], x.n)) : fmt(x[k]);
+    : k === "shipC" ? (x.shipC < 0 ? "—" : `<span title="${fmt(x.shN)} of ${fmt(x.n - x.can)} orders costed">₹${x.shipC.toFixed(1)}</span>`) : k === "tat" ? (x.tat < 0 ? "—" : x.tat.toFixed(1) + " d") : SHARE.has(k) ? sub(x[k], pct(x[k], x.n)) : fmt(x[k]);
   const t = $(sel);
   t.innerHTML = `<thead><tr>${cols.map(([k, l]) => `<th data-sort="${k}" class="${k === "k" ? "" : "num"}">${l}${k === sk ? (dir < 0 ? " ↓" : " ↑") : ""}</th>`).join("")}</tr></thead><tbody>` +
     (rows.slice(0, 300).map(x => `<tr class="${sel === "#skuTable" || sel === "#geoTable" ? "clickable" : ""}" data-k="${esc(x.k)}">${cols.map(([k]) => `<td class="${k === "k" ? "wrap" : "num"}">${cell(x, k)}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${cols.length}" class="empty">No data</td></tr>`) + "</tbody>";
@@ -1111,16 +1180,281 @@ document.addEventListener("mousemove", e => {
 
 setRange("7");
 
-// Live: the server syncs today every minute (yesterday every 5); quietly re-pull them while this tab is visible
-let tick = 0;
+// Live: the server rebuilds changed days every minute; quietly pick up the ones in view while this tab is visible
 setInterval(() => {
-  tick++;
-  if (document.hidden || $("#drawer").classList.contains("open") || selected.size) return; // don't yank data from under an open action
-  const today = istDay(new Date()), yest = istDay(new Date(Date.now() - 24 * H));
-  if (range.to < yest) return; // looking at an older period; nothing live to fetch
-  CACHE.delete(today); if (tick % 5 === 0) CACHE.delete(yest);
-  load(false, true);
+  if (document.hidden || !$("#stockView").hidden || $("#drawer").classList.contains("open") || selected.size) return; // don't yank data from under an open action
+  load(false, true); // /meta tells which days changed; the rest stay as they are
 }, 60e3);
+</script>
+<script>
+// ---------- Stock Match: how many units SHOULD be on the shelf, per SKU. Lives inside this dashboard (header button / #stock).
+// Server side: stock_match.py via /stock/state, /stock/input, /stock/run, /stock/csv, /stock/starter. Read-only against Velocity/Shopify.
+(() => {
+const KINDS = [
+  ["master", "SKU Master", "Product ↔ Velocity SKU ↔ FMS name ↔ China name (+ units per pack for combos).", "Recommended"],
+  ["fms", "Order to Stock (FMS)", "What you bought: item, qty, date.", "Optional"],
+  ["china", "China arrivals", "What arrived from China: item, qty, date.", "Optional"],
+  ["opening", "Opening count", "Counted stock on the opening date: master_sku, qty.", "Optional"],
+  ["physical", "Physical count", "Counted stock now, to compare with expected: master_sku, qty.", "Optional"]];
+const BUCKETS = [["delivered", "Delivered", "Sold, customer has it", "var(--good)"], ["fwd_transit", "In transit", "Left warehouse, not delivered", "var(--accent)"],
+  ["packed", "Packed", "Packed, not picked up", "var(--neutral)"], ["rto_transit", "RTO in transit", "Coming back to us", "var(--warning)"],
+  ["rto_delivered", "RTO delivered", "Back on the shelf (already added)", "var(--serious)"], ["lost", "Lost", "Lost / damaged", "var(--critical)"]];
+const COLS = [["opening", "Opening", "Counted stock at the opening date"], ["purchased", "Purchased", "Order to Stock (FMS) received in the window"],
+  ["china", "China", "China arrivals in the window"], ["dispatched", "Dispatched", "Units that left the shelf in the window"],
+  ["rto_back", "RTO back", "RTO parcels delivered back to the warehouse (added to stock)"], ["expected", "Expected", "opening + purchased + China − dispatched + RTO back"],
+  ["available_soon", "Soon", "Expected + RTO still in transit"], ["delivered", "Delivered", "Sold, customer has it"],
+  ["fwd_transit", "In transit", "Left the warehouse, not delivered yet"], ["packed", "Packed", "Packed, waiting for courier pickup"],
+  ["rto_transit", "RTO transit", "RTO coming back to us"], ["lost", "Lost", "Lost / damaged"], ["physical", "Counted", "Physical count"], ["diff", "Diff", "Counted − expected"]];
+const FLAG = { negative: ["critical", "Negative"], mismatch: ["serious", "Mismatch"], stuck_forward: ["warning", "Stuck forward"], stuck_rto: ["warning", "Stuck RTO"] };
+const EXC = { mismatch: ["Count mismatch", "Counted differs from expected: recount, or look for a purchase / return that was never recorded."],
+  negative: ["Negative stock", "More units left than were ever received: a purchase, China arrival or the opening count is missing."],
+  stuck_forward: ["Stuck forward", "Left the warehouse long ago and still not delivered: chase the courier."],
+  stuck_rto: ["Stuck RTO", "RTO with no scan for days: raise a courier claim."],
+  unmapped: ["Unmapped", "No product matches this name: fix the spelling in the sheet, or map it under Advanced, Custom SKU map."] };
+const PASS = { all: () => true, flagged: x => x.flags.length > 0, mismatch: x => x.flags.includes("mismatch"), negative: x => x.flags.includes("negative"),
+  stuck: x => x.flags.some(k => k.startsWith("stuck")) };
+
+const sv = $("#stockView"), btn = $("#stockBtn"), el = id => document.getElementById(id);
+const S = { st: null, res: null, edit: null, bad: false, at: 0, busy: false, again: false, sort: ["_f", -1], flag: "all", exc: "all", q: "", brands: new Set(), timer: 0 };
+const sj = (p, body) => getJSON("/stock/" + p, body === undefined ? undefined : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const errText = e => { const m = /"error":\s*"((?:[^"\\]|\\.)*)"/.exec(e.message || ""); return m ? m[1].replace("bad request: ", "") : (e.message || String(e)); };
+const lsGet = () => { try { return JSON.parse(localStorage.getItem("stockP") || "{}"); } catch { return {}; } };
+const when = t => new Date(t * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const P = () => ({ start: el("stStart").value, as_of: el("stAsOf").value, tol_units: +el("stTu").value || 0, tol_pct: (+el("stTp").value || 0) / 100,
+  packed_out: el("stPack").checked, brands: [...S.brands] });
+
+// ---- view switch: Orders <-> Stock Match, same page, same header ----
+function show(on, push = true) {
+  $("#opsView").hidden = on; sv.hidden = !on; btn.setAttribute("aria-pressed", on); btn.textContent = on ? "◂ Back to orders" : "▦ Stock Match";
+  if (push) history.replaceState(null, "", on ? "#stock" : location.pathname + location.search);
+  scrollTo(0, 0);
+  if (on) open();
+}
+btn.onclick = () => show(sv.hidden);
+addEventListener("hashchange", () => show(location.hash === "#stock", false));
+
+async function open() {
+  if (!S.st) {
+    sv.innerHTML = '<div class="card"><div class="sk" style="height:120px"></div></div>';
+    try { S.st = await sj("state"); } catch (e) { return gate(e); }
+    S.bad = false; shell();
+  }
+  if (!S.res || Date.now() - S.at > 180e3) run(); // reopened after 3+ min: recalculate, the shipment data moves all day
+}
+function gate(e) {
+  const locked = String(e.message).startsWith("401"), bad = S.bad; S.bad = false;
+  sv.innerHTML = `<div class="card"><div class="card-h"><div><h2>Stock Match</h2><p>${locked ? (bad ? "That key didn't work. Check it and try again." : "Stock numbers are protected. Paste your access key once; this browser remembers it.") : "Couldn't load: " + esc(errText(e))}</p></div>
+    ${locked ? "" : '<button class="btn" id="stRetry">Try again</button>'}</div>
+    ${locked ? '<form id="stKey" class="srun"><input type="password" id="stKeyIn" placeholder="Access key" autocomplete="current-password" style="min-width:280px" required><button class="btn primary" type="submit">Unlock</button></form>' : ""}</div>`;
+  if (el("stRetry")) el("stRetry").onclick = open;
+  if (el("stKey")) {
+    el("stKeyIn").focus();
+    el("stKey").onsubmit = ev => {
+      ev.preventDefault();
+      document.cookie = `vk=${el("stKeyIn").value.trim()}; Path=/; Max-Age=31536000; Secure; SameSite=Lax`; // the server reads this cookie like the ?k= link's
+      S.bad = true; S.st = null; open();
+    };
+  }
+}
+
+function shell() {
+  const p = lsGet(), t = S.st.today, d = new Date(t + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 1, 1);
+  sv.innerHTML = `
+  <div class="card reveal"><div class="card-h"><div><h2>Stock Match</h2><p>How many units should be on the shelf, per SKU: purchased (FMS) + China arrivals − dispatched + RTO back. Everything it can find itself (Velocity shipments, Shopify products) is read automatically. Read-only: nothing is written to Shopify or Velocity.</p></div></div>
+    <div class="sgrid" id="stIn"></div></div>
+  <div class="card reveal" style="--i:1"><div class="srun">
+    <div class="fgroup"><span class="lbl">Brands</span><div class="seg" id="stBrands"></div></div>
+    <label class="fld"><span class="lbl">From</span><input type="date" id="stStart" value="${esc(p.start || d.toISOString().slice(0, 10))}"></label>
+    <label class="fld"><span class="lbl">Stock as of</span><input type="date" id="stAsOf" value="${t}" max="${t}"></label>
+    <button class="btn primary" id="stGo">Run reconciliation</button></div></div>
+  <details class="card" id="stAdv"><summary>Advanced (optional)</summary><div style="margin-top:14px">
+    <div class="srun" style="margin-bottom:14px">
+      <label class="fld"><span class="lbl">Tolerance (units)</span><input type="number" min="0" id="stTu" value="${p.tu ?? 2}"></label>
+      <label class="fld"><span class="lbl">Tolerance (%)</span><input type="number" min="0" step="0.5" id="stTp" value="${p.tp ?? 2}"></label>
+      <label class="chk"><input type="checkbox" id="stPack" ${p.pack === false ? "" : "checked"}> Count packed parcels still waiting for courier pickup as already off the shelf</label></div>
+    <p class="hint" style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Only if you have them: an opening count (stock on the From date), a physical count to compare with, or your own SKU map when product names differ a lot. <a href="/stock/starter" download>Download a starter SKU map</a></p>
+    <div class="sgrid" id="stAdvIn"></div></div></details>
+  <div id="stOut"></div>`;
+  brandsUi(); inputs();
+}
+function brandsUi() {
+  el("stBrands").innerHTML = `<button data-sbrand="" aria-pressed="${!S.brands.size}">All brands</button>` +
+    S.st.brands.map(b => `<button data-sbrand="${esc(b)}" aria-pressed="${S.brands.has(b)}">${esc(b)}</button>`).join("");
+}
+// One card per input. `src` cards (purchases) connect a Google Sheet once and are re-read live; the optional ones take a CSV.
+function inputCard(k, name, hint, tag, src) {
+  const i = S.st.inputs[k], edit = S.edit === k;
+  const status = i && !edit ? `<div class="sin-f"><b>${esc(i.linked ? "Google Sheet, read live" : i.name || "file")}</b><br>${fmt(i.rows)} rows · ${esc(when(i.at))}</div>` : "";
+  const connect = src && (!i || edit) ? `<div class="sin-a"><input type="url" placeholder="Paste the Google Sheet link" data-link-in="${k}" style="flex:1;min-width:0"><button class="btn sm primary" data-link="${k}">Connect</button></div>
+    <label class="hint">or <u>upload a CSV</u><input type="file" accept=".csv,text/csv" data-up="${k}" hidden></label>` : "";
+  const plain = !src && !i ? '<div class="sin-drop">Drop a CSV here, or choose a file</div>' : "";
+  const acts = src ? (i && !edit ? `<div class="sin-a"><button class="btn sm" data-edit="${k}">Change</button><button class="btn sm danger" data-rm="${k}">Remove</button></div>` : edit ? `<div class="sin-a"><button class="btn sm" data-edit="">Cancel</button></div>` : "")
+    : `<div class="sin-a"><label class="btn sm">${i ? "Replace" : "Choose CSV"}<input type="file" accept=".csv,text/csv" data-up="${k}" hidden></label>${i ? `<button class="btn sm danger" data-rm="${k}">Remove</button>` : ""}</div>`;
+  return `<div class="sin" data-drop="${k}"><div class="sin-h"><b>${name}</b><span class="pill ${i ? "good" : ""}">${i ? "✓ Connected" : tag}</span></div><div class="hint">${hint}</div>${status}${connect}${plain}${acts}</div>`;
+}
+function inputs() {
+  const I = S.st.inputs, auto = (name, hint, line) => `<div class="sin"><div class="sin-h"><b>${name}</b><span class="pill good">● Automatic</span></div><div class="hint">${hint}</div><div class="sin-f">${line}</div></div>`;
+  el("stIn").innerHTML = auto("Velocity shipments", "Delivered, in transit and RTO come straight from your Velocity database.", S.res ? fmt(S.res.summary.shipments) + " shipment lines read" : "…") +
+    auto("Products / SKUs", "Every Shopify product is a SKU; purchase names are matched to them by title.", I.master ? `Custom SKU map in use (${fmt(I.master.rows)} rows)` : `${fmt(S.st.skus)} SKUs from Shopify`) +
+    inputCard("fms", "Order to Stock (FMS)", "What you bought. Link the sheet once; it is read live from then on.", "Connect once", true) +
+    inputCard("china", "China arrivals", "What arrived from China. Link the sheet once.", "Connect once", true);
+  el("stAdvIn").innerHTML = [["master", "Custom SKU map", "Only if names differ a lot: master_sku, fms_name, china_name, units_per_pack.", "Optional"],
+    ["opening", "Opening count", "Stock counted on the From date: master_sku, qty.", "Optional"], ["physical", "Physical count", "Stock counted now, to compare: master_sku, qty.", "Optional"]]
+    .map(c => inputCard(...c, false)).join("");
+}
+async function connect(kind) {
+  const inp = sv.querySelector(`[data-link-in="${kind}"]`), b = sv.querySelector(`[data-link="${kind}"]`), link = (inp?.value || "").trim();
+  if (!link) return inp?.focus();
+  b.disabled = true; b.textContent = "Reading…";
+  try {
+    const r = await sj("input", { kind, link });
+    toast(`Connected: ${fmt(r.rows)} rows read`, "good"); S.edit = null; S.st = await sj("state"); inputs(); run();
+  } catch (e) { toast(errText(e), "bad", 9000); b.disabled = false; b.textContent = "Connect"; }
+}
+
+async function upload(kind, file) {
+  if (!file) return;
+  if (file.size > 4e6) return toast("That file is over 4 MB. Trim old rows and try again.", "bad");
+  try {
+    const r = await sj("input", { kind, name: file.name, text: await file.text() });
+    toast(`${file.name}: ${fmt(r.rows)} rows saved`, "good");
+    S.st = await sj("state"); inputs(); run();
+  } catch (e) { toast(errText(e), "bad", 9000); }
+}
+async function remove(kind) {
+  if (!confirm("Remove the saved " + KINDS.find(k => k[0] === kind)[1] + " file?")) return;
+  try { await sj("input", { kind, name: "", text: "" }); S.st = await sj("state"); inputs(); run(); } catch (e) { toast(errText(e), "bad"); }
+}
+
+async function run() {
+  if (S.busy) { S.again = true; return; }
+  S.busy = true; S.again = false;
+  const go = el("stGo"), out = el("stOut"); go.disabled = true; go.textContent = "Reconciling…";
+  if (S.res) out.classList.add("stale"); else out.innerHTML = '<div class="card"><div class="sk" style="height:220px"></div></div>';
+  try {
+    const p = P();
+    try { localStorage.setItem("stockP", JSON.stringify({ start: p.start, tu: p.tol_units, tp: p.tol_pct * 100, pack: p.packed_out })); } catch {}
+    S.res = await sj("run", p); S.at = Date.now(); showOut(); inputs();
+  } catch (e) { toast(errText(e), "bad", 9000); if (!S.res) out.innerHTML = ""; }
+  S.busy = false; go.disabled = false; go.textContent = "Run reconciliation"; out.classList.remove("stale");
+  if (S.again) run();
+}
+const runSoon = () => { clearTimeout(S.timer); S.timer = setTimeout(run, 400); };
+
+function showOut() {
+  const r = S.res, s = r.summary, p = r.params, none = "var(--neutral)";
+  const T = [["Expected on shelf", s.expected_units, `units across ${fmt(s.skus)} SKUs`, "var(--accent)", "box", "all"],
+    ["Coming back (RTO)", s.rto_transit_units, "units still in transit", "var(--warning)", "undo", "all"],
+    ["Dispatched", s.dispatched_units, `units · ${fmt(s.shipments)} shipments`, "var(--good)", "truck", "all"],
+    ["SKUs flagged", s.flagged_skus, "need a look", s.flagged_skus ? "var(--serious)" : none, "alert", "flagged"],
+    ...(s.has_physical ? [["Count mismatches", s.mismatches, "counted ≠ expected", s.mismatches ? "var(--critical)" : none, "check", "mismatch"]] : []),
+    ["Negative stock", s.negatives, "dispatched > received", s.negatives ? "var(--critical)" : none, "pause", "negative"],
+    ["Stuck shipments", s.stuck, `forward > ${p.stuck_fwd}d · RTO > ${p.stuck_rto}d`, s.stuck ? "var(--warning)" : none, "clock", "stuck"],
+    ["Unmapped rows", s.unmapped, "no matching product", s.unmapped ? "var(--serious)" : none, "sync", "unmapped"]];
+  const nb = Array.isArray(p.brands) ? p.brands.join(", ") : "all brands", am = r.auto_matched || [];
+  const autoHtml = am.length ? `<details class="card" style="margin-bottom:18px"><summary>${fmt(am.length)} name${am.length > 1 ? "s" : ""} matched automatically by similar spelling (worth a glance)</summary><div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>From</th><th>Written as</th><th>Matched to SKU</th></tr></thead><tbody>${am.map(a => `<tr><td>${esc(a.source)}</td><td>${esc(a.name)}</td><td>${esc(a.sku)}</td></tr>`).join("")}</tbody></table></div></details>` : "";
+  el("stOut").innerHTML = `
+  <div class="period"><b>${esc(fmtDay(p.start))} → ${esc(fmtDay(p.as_of))}</b><span>${esc(nb)} · calculated ${new Date(S.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</span></div>
+  ${r.warnings.length ? `<div class="warns"><b>⚠ ${r.warnings.length} note${r.warnings.length > 1 ? "s" : ""}</b><ul>${r.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
+  <section class="tiles stiles" style="margin-bottom:18px">${T.map(([l, v, sub, tn, ic, f], i) => `<div class="card tile reveal" style="--i:${i};--tone:${tn}" data-sflag="${f}"><div class="l"><span class="ic">${icon(ic)}</span>${l}</div><div class="v">${fmt(v)}</div><div class="s">${esc(sub)}</div><span class="go">→</span></div>`).join("")}</section>
+  <section class="card" id="stTbl" style="margin-bottom:18px"><div class="card-h"><div><h2>Reconciliation</h2><p>One row per SKU · click a column to sort · click a SKU for its full breakdown</p></div>
+    <div class="fgroup"><div class="search" style="min-width:190px;flex:none"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="stQ" placeholder="Search SKU or product" value="${esc(S.q)}"></div>
+    <div class="seg" id="stFlags"></div><button class="btn sm" id="stCsv">⤓ Download CSV</button></div></div>
+    <div class="tablewrap"><table class="stbl" id="stTable"></table></div></section>
+  <section class="card" id="stExc" style="margin-bottom:18px"><div class="card-h"><div><h2>Exceptions</h2><p>What to chase</p></div><div class="seg" id="stExcSeg"></div></div><div id="stExcBody"></div></section>
+  ${autoHtml}
+  <details class="card"><summary>How the expected number is built</summary><div class="howto" style="margin-top:12px">
+    <p><code>expected = opening + purchased (FMS) + China arrivals − dispatched + RTO back</code>, counted from the opening date to “Stock as of”.</p>
+    <p><b>Dispatched</b> = every shipment whose label was printed in the window and that did not end up cancelled / rejected: delivered, still in transit, packed, coming back as RTO, or lost. Packed-but-not-picked-up parcels follow the checkbox above.<br>
+    <b>RTO back</b> = RTO delivered back to the warehouse in the window (a parcel dispatched last month can return inside it). <b>RTO in transit</b> is on its way, so it only adds to “Soon” (available soon).<br>
+    Velocity doesn't expose a pickup date, so “dispatched” uses the label date: <i>stock right now</i> is exact, the opening-count boundary is off by a few days.</p></div></details>`;
+  flagsUi(); table(); excUi();
+}
+const flagCounts = () => Object.fromEntries(Object.keys(PASS).map(k => [k, S.res.recon.filter(PASS[k]).length]));
+function flagsUi() {
+  const c = flagCounts(), L = { all: "All", flagged: "Flagged", mismatch: "Mismatch", negative: "Negative", stuck: "Stuck" };
+  el("stFlags").innerHTML = Object.keys(L).filter(k => k === "all" || k === S.flag || c[k]).map(k => `<button data-sf="${k}" aria-pressed="${S.flag === k}">${L[k]} <span class="muted">${fmt(c[k])}</span></button>`).join("");
+}
+function table() {
+  const q = S.q.toLowerCase(), [k, d] = S.sort;
+  const val = x => k === "_f" ? x.flags.length : k === "sku" ? x.sku.toLowerCase() : x[k];
+  const rows = S.res.recon.filter(x => PASS[S.flag](x) && (!q || (x.sku + " " + x.product).toLowerCase().includes(q))).sort((a, b) => {
+    const A = val(a), B = val(b); if (A == null) return 1; if (B == null) return -1;
+    return (A < B ? -1 : A > B ? 1 : 0) * d || a.sku.localeCompare(b.sku); });
+  const th = (key, label, tip, cls = "num") => `<th class="${cls} ${k === key ? (d > 0 ? "asc" : "desc") : ""}" data-sort="${key}" ${tip ? `data-tip="${esc(tip)}"` : ""}>${label}</th>`;
+  const cell = (x, c) => { const v = x[c]; if (v == null) return '<td class="num dim">–</td>';
+    return `<td class="num ${c === "expected" ? "big" : ""} ${(c === "expected" && v < 0) || (c === "diff" && v && x.flags.includes("mismatch")) ? "neg" : v === 0 && c !== "expected" ? "dim" : ""}">${c === "diff" && v > 0 ? "+" : ""}${fmt(v)}</td>`; };
+  el("stTable").innerHTML = `<thead><tr>${th("sku", "SKU / product", "", "")}${COLS.map(([c, l, t]) => th(c, l, t)).join("")}${th("_f", "Flags", "", "")}</tr></thead><tbody>` +
+    (rows.map(x => `<tr class="clickable" data-sku="${esc(x.sku)}"><td><b>${esc(x.sku)}</b>${x.product ? `<div class="muted" style="max-width:240px;overflow:hidden;text-overflow:ellipsis">${esc(x.product)}</div>` : ""}</td>${COLS.map(([c]) => cell(x, c)).join("")}
+      <td>${x.flags.map(f => `<span class="pill ${FLAG[f][0]}">${FLAG[f][1]}</span>`).join(" ")}</td></tr>`).join("") || `<tr><td colspan="${COLS.length + 2}" class="empty">No SKUs match.</td></tr>`) + "</tbody>";
+}
+function excUi() {
+  const ex = S.res.exceptions, cnt = t => ex.filter(e => e.type === t).length, types = Object.keys(EXC).filter(t => cnt(t));
+  if (S.exc !== "all" && !cnt(S.exc)) S.exc = "all";
+  el("stExcSeg").innerHTML = types.length ? [`<button data-se="all" aria-pressed="${S.exc === "all"}">All <span class="muted">${ex.length}</span></button>`,
+    ...types.map(t => `<button data-se="${t}" aria-pressed="${S.exc === t}">${EXC[t][0]} <span class="muted">${cnt(t)}</span></button>`)].join("") : "";
+  const all = ex.filter(e => S.exc === "all" || e.type === S.exc), rows = all.slice(0, 300); // a wide window can list thousands: render 300
+  el("stExcBody").innerHTML = !all.length ? '<p class="empty" style="padding:20px">Nothing to chase. Every SKU lines up.</p>' :
+    (S.exc !== "all" ? `<div class="explain" style="grid-template-columns:1fr"><div>${EXC[S.exc][1]}</div></div>` : "") +
+    `<div class="tablewrap"><table><thead><tr><th>Type</th><th>SKU</th><th>Reference</th><th>Detail</th></tr></thead><tbody>${rows.map(e => `<tr${e.sku !== "-" ? ` class="clickable" data-sku="${esc(e.sku)}"` : ""}>
+      <td><span class="pill ${(FLAG[e.type] || ["serious"])[0]}">${EXC[e.type][0]}</span></td><td>${esc(e.sku)}</td><td>${esc(e.ref)}</td><td class="wrap">${esc(e.detail)}</td></tr>`).join("")}</tbody></table></div>${all.length > rows.length ? `<p class="muted" style="margin:8px 2px 0">Showing the first ${rows.length} of ${fmt(all.length)}. Download the CSV or narrow the dates / brands for the rest.</p>` : ""}`;
+}
+
+function drawer(sku) {
+  const x = S.res.recon.find(v => v.sku === sku); if (!x) return;
+  const ex = S.res.exceptions.filter(e => e.sku === sku), max = Math.max(1, ...BUCKETS.map(b => x[b[0]]));
+  const row = (l, v, cls = "") => `<span class="${cls}">${l}</span><span class="${cls}">${fmt(v)}</span>`;
+  $("#drawer").innerHTML = `<div class="d-head"><div><h2>${esc(x.sku)}</h2><p class="muted" style="margin:2px 0 0">${esc(x.product || "")}</p></div><button class="btn sm" data-close>✕ Close</button></div>
+    <h3>How the expected number is built</h3>
+    <div class="formula">${row("Opening count", x.opening)}${row("+ Purchased (FMS)", x.purchased)}${row("+ China arrivals", x.china)}${row("− Dispatched", x.dispatched)}${row("+ RTO delivered back", x.rto_back)}
+      ${row("= Expected on shelf", x.expected, "tot" + (x.expected < 0 ? " err" : ""))}${row("+ RTO in transit", x.rto_transit)}${row("= Available soon", x.available_soon, "tot")}
+      ${x.physical != null ? row("Counted", x.physical) + row("Difference (counted − expected)", x.diff, x.flags.includes("mismatch") ? "err" : "") : ""}</div>
+    <h3>Where the dispatched units are</h3>
+    ${BUCKETS.map(([k, l, tip, c], i) => `<div class="hbar" data-tip="${esc(tip)}"><span class="name">${l}</span><div class="track"><div class="fill" style="--i:${i};background:${c}" data-w="${100 * x[k] / max}"></div></div><span class="n">${fmt(x[k])}</span></div>`).join("")}
+    ${ex.length ? `<h3>Needs a look</h3><div class="tablewrap"><table><tbody>${ex.map(e => `<tr><td><span class="pill ${(FLAG[e.type] || ["serious"])[0]}">${EXC[e.type][0]}</span></td><td>${esc(e.ref)}</td><td class="wrap">${esc(e.detail)}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
+  $("#drawer").onclick = e => { if (e.target.closest("[data-close]")) closeDrawer(); };
+  openPanel();
+  requestAnimationFrame(() => requestAnimationFrame(() => $("#drawer").querySelectorAll(".fill").forEach(f => f.style.width = f.dataset.w + "%")));
+}
+
+async function csv() {
+  try {
+    const r = await fetch("/stock/csv", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(S.res) });
+    if (!r.ok) throw new Error(await r.text());
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await r.blob()), download: `stock-recon-${S.res.params.as_of}.csv` });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch (e) { toast("Download failed: " + errText(e), "bad"); }
+}
+
+// ---- events (one set of delegated listeners; the view is re-rendered freely) ----
+sv.addEventListener("click", e => {
+  const t = x => e.target.closest(x);
+  if (t("#stGo")) return run();
+  if (t("#stCsv")) return csv();
+  const ln = t("[data-link]"); if (ln) return connect(ln.dataset.link);
+  const ed = t("[data-edit]"); if (ed) { S.edit = ed.dataset.edit || null; return inputs(); }
+  const b = t("[data-sbrand]");
+  if (b) { const v = b.dataset.sbrand; v ? (S.brands.has(v) ? S.brands.delete(v) : S.brands.add(v)) : S.brands.clear(); brandsUi(); return runSoon(); }
+  if (t("[data-rm]")) return remove(t("[data-rm]").dataset.rm);
+  const fl = t("[data-sflag]");
+  if (fl) { const f = fl.dataset.sflag; if (f === "unmapped") { S.exc = "unmapped"; excUi(); return el("stExc").scrollIntoView({ behavior: "smooth" }); }
+    S.flag = f; flagsUi(); table(); return el("stTbl").scrollIntoView({ behavior: "smooth", block: "start" }); }
+  const sf = t("[data-sf]"); if (sf) { S.flag = sf.dataset.sf; flagsUi(); return table(); }
+  const se = t("[data-se]"); if (se) { S.exc = se.dataset.se; return excUi(); }
+  const so = t("[data-sort]"); if (so) { const k = so.dataset.sort; S.sort = [k, S.sort[0] === k ? -S.sort[1] : k === "sku" ? 1 : -1]; return table(); }
+  const r = t("tr[data-sku]"); if (r) drawer(r.dataset.sku);
+});
+sv.addEventListener("keydown", e => { const i = e.target.closest?.("[data-link-in]"); if (i && e.key === "Enter") connect(i.dataset.linkIn); });
+sv.addEventListener("change", e => { const u = e.target.closest("[data-up]"); if (u) { upload(u.dataset.up, u.files[0]); u.value = ""; } });
+sv.addEventListener("input", e => { if (e.target.id === "stQ") { S.q = e.target.value.trim(); clearTimeout(S.qt); S.qt = setTimeout(table, 150); } });
+["dragover", "dragleave", "drop"].forEach(ev => sv.addEventListener(ev, e => {
+  const z = e.target.closest("[data-drop]"); if (!z) return; e.preventDefault();
+  z.classList.toggle("over", ev === "dragover");
+  if (ev === "drop") upload(z.dataset.drop, e.dataTransfer.files[0]);
+}));
+
+if (location.hash === "#stock") show(true, false);
+})();
 </script>
 </body>
 </html>

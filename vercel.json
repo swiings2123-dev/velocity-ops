@@ -4,6 +4,10 @@
   ],
   "rewrites": [
     {
+      "source": "/(pull|cron|cache-sync|cache-day|zones-sync|remit-sync|stale-sweep|recon|stock/run|hook/.+)",
+      "destination": "/api/build"
+    },
+    {
       "source": "/(.*)",
       "destination": "/api/index"
     }
@@ -11,13 +15,33 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 300,
-      "includeFiles": "{velocity.py,dashboard.html}"
+      "includeFiles": "{velocity.py,dashboard.html,stock_match.py}"
+    },
+    "api/build.py": {
+      "maxDuration": 300,
+      "includeFiles": "{velocity.py,dashboard.html,stock_match.py}"
     }
   },
   "crons": [
     {
+      "path": "/cache-sync",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/remit-sync",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/cron?events=1",
+      "schedule": "2-59/10 * * * *"
+    },
+    {
+      "path": "/stale-sweep",
+      "schedule": "6-59/10 * * * *"
+    },
+    {
+      "path": "/zones-sync",
+      "schedule": "30 22 * * *"
     },
     {
       "path": "/cron?days=2",

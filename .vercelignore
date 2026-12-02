@@ -8,3 +8,4 @@ __pycache__/
 .access_key
 .env.local
 .claude
+stock/
