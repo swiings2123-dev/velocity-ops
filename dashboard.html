@@ -939,7 +939,7 @@ $("#csv").onclick = async () => {
   finally { btn.disabled = false; btn.textContent = "⤓ Export CSV"; }
   const cols = ["b", "oid", "ext", "awb", "st", "sub", "carrier", "amt", "cod", "name", "phone", "city", "zip", "ndr", "rto", "att", "reatt", "label", "edd", "last", "lastAt", "date"];
   const cell = v => `"${String(v ?? "").replaceAll('"', '""')}"`;
-  const csv = [[...cols, "shopify", "products"].join(","), ...queueRows(curQ()).map(r => [...cols.map(c => cell(r[c])), cell(r.sh ? `${r.sh.can ? "CANCELLED" : r.sh.fs}/${r.sh.fin}` : ""), cell((r.items || []).map(i => `${i[4]} x${i[2]}`).join("; "))].join(","))].join("\n");
+  const csv = [[...cols, "shopify", "products", "old_awbs"].join(","), ...queueRows(curQ()).map(r => [...cols.map(c => cell(r[c])), cell(r.sh ? `${r.sh.can ? "CANCELLED" : r.sh.fs}/${r.sh.fin}` : ""), cell((r.items || []).map(i => `${i[4]} x${i[2]}`).join("; ")), cell((r.hist || []).map(h => h.awb).filter(Boolean).join("; "))].join(","))].join("\n");
   Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" })), download: `${tab}-${brand}-${range.from}_${range.to}.csv` }).click();
 };
 
@@ -957,6 +957,7 @@ async function openDrawer(r) {
       <div>Amount</div><div>${inr(r.amt)} · ${r.cod ? "COD" : "Prepaid"}</div>
       <div>Customer</div><div>${esc(r.name || "")} · ${esc(r.phone || "")}<br>${esc(r.street || "")}, ${esc(r.city || "")}, ${esc(r.state || "")} ${esc(r.zip || "")}</div>
       <div>Products</div><div>${(r.items || []).map(i => `${esc(i[4])} ×${i[2]} <span class="muted">${esc(i[0] || "")} · ${inr(i[3])}</span>`).join("<br>") || "—"}</div>
+      ${r.hist?.length ? `<div>Re-shipped (${r.hist.length})</div><div>${r.hist.map(h => `${esc(h.awb || "—")} <span class="muted">${esc(h.carrier || "")} · ${esc(nice(h.st))}${h.created ? " · created " + new Date(h.created).toLocaleDateString("en-IN") : ""}</span>`).join("<br>")}<div class="muted">This row is the latest shipment of the order; older AWBs are listed above.</div></div>` : ""}
       <div>Label printed</div><div>${r.label ? new Date(r.label).toLocaleString("en-IN") + ` (${ago(hrs(r.label))} ago)` : "No"}</div>
       <div>EDD</div><div>${r.edd ? new Date(r.edd).toLocaleDateString("en-IN") : "—"} ${r.dlv ? "· Delivered " + new Date(r.dlv).toLocaleString("en-IN") : ""}</div>
       <div>Attempts</div><div>${r.att ?? "—"} ${r.ndr ? "· NDR: " + esc(r.ndr) : ""} ${r.rto ? "· RTO: " + esc(r.rto) : ""} ${r.reatt ? "· reattempt allowed" : ""}</div>

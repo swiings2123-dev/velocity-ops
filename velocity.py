@@ -29,6 +29,10 @@ def brands():
     return json.loads(os.environ.get("BRANDS_JSON") or (HERE / "brands.json").read_text())
 
 
+def velocity_api(b):  # has Velocity credentials (a KwikShip-only brand has none)
+    return bool(brands()[b].get("api_key") or brands()[b].get("username"))
+
+
 def velocity_brands():  # every brand we track shipments for (Velocity or KwikShip)
     return [b for b, c in brands().items() if (c.get("api_key") or c.get("username") or c.get("kwikship")) and not c.get("disabled")]
 
@@ -51,6 +55,10 @@ CREATE TABLE IF NOT EXISTS velocity.remit_state (id INT PRIMARY KEY, at DOUBLE P
 CREATE TABLE IF NOT EXISTS velocity.zones (zip TEXT PRIMARY KEY, zone TEXT);
 CREATE TABLE IF NOT EXISTS velocity.daycache (day TEXT PRIMARY KEY, built BIGINT DEFAULT 0, dirty BIGINT DEFAULT 0, building BIGINT, gz BYTEA);
 CREATE TABLE IF NOT EXISTS velocity.kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS velocity.sync_log (at DOUBLE PRECISION, brand TEXT, unit TEXT, n INT, secs DOUBLE PRECISION, error TEXT);
+CREATE INDEX IF NOT EXISTS sync_log_at ON velocity.sync_log(at);
+CREATE TABLE IF NOT EXISTS velocity.ship_open (sid TEXT PRIMARY KEY, brand TEXT, day TEXT, oid TEXT, synced_at DOUBLE PRECISION);
+CREATE INDEX IF NOT EXISTS ship_open_sync ON velocity.ship_open(synced_at NULLS FIRST, day DESC);
 """
 TABLES = re.findall(r"CREATE TABLE IF NOT EXISTS (velocity\.\w+)", SCHEMA)
 _schema_done = False
@@ -83,9 +91,11 @@ def db():
         # Even when the index exists, CREATE INDEX IF NOT EXISTS waits for a SHARE lock on its table: behind every write in flight, and
         # it blocks the writes queued after it. With webhooks writing all day, each cold start (every instance after a deploy) stalled
         # the whole app and piled up connections. So the DDL only runs when a table is actually missing.
-        if not con.run("SELECT bool_and(to_regclass(t) IS NOT NULL) FROM unnest(CAST(:t AS text[])) t", t=TABLES)[0][0]:
+        missing = [t for t, ok in con.run("SELECT t, to_regclass(t) IS NOT NULL FROM unnest(CAST(:t AS text[])) t", t=TABLES) if not ok]
+        if missing:  # only the statements of the missing tables: re-running the hot tables' CREATE INDEX is exactly the stall described above
             for stmt in filter(str.strip, SCHEMA.split(";")):
-                con.run(stmt)
+                if "CREATE SCHEMA" in stmt or any(re.search(re.escape(t) + r"\b(?!_)", stmt) for t in missing):
+                    con.run(stmt)
         _schema_done = True
     return con
 
@@ -126,16 +136,20 @@ def post(path, body, token=None, tries=3):
     req = urllib.request.Request(BASE + path, json.dumps(body).encode(), method="POST",
                                  headers={"Content-Type": "application/json", **({"Authorization": token} if token else {})})
     for i in range(tries):
+        pause = 3 * (i + 1)
         try:
             with urllib.request.urlopen(req, timeout=90) as r:
                 return json.load(r)
         except urllib.error.HTTPError as e:
-            if e.code < 500 and e.code != 429:
-                raise RuntimeError(f"{path} -> HTTP {e.code}: {e.read()[:400].decode(errors='replace')}")
-            err = e
+            body = e.read()[:400].decode(errors="replace")
+            waf = e.code == 403 and body.lstrip().startswith("<")  # Velocity's rate limiter answers a burst with an HTML 403 page; auth errors are JSON
+            if e.code < 500 and e.code != 429 and not waf:
+                raise RuntimeError(f"{path} -> HTTP {e.code}: {body}")
+            err, pause = e, pause * (4 if waf else 1)
         except (urllib.error.URLError, TimeoutError) as e:
             err = e
-        time.sleep(3 * (i + 1))
+        if i < tries - 1:
+            time.sleep(pause)
     raise RuntimeError(f"{path} failed after {tries} tries: {err}")
 
 
@@ -291,7 +305,7 @@ def kwik_day(con, brand, day):
 
 # ---------- pull (unit of work = one brand × one UTC day, or a brand's Shopify orders/products) ----------
 
-def paginate(path, tok, body, threads=3, with_total=False):
+def paginate(path, tok, body, threads=2, with_total=False):
     # API caps a query at 10000 rows, so callers keep each window (one day) well under that
     first = post(path, {**body, "page": 1, "per_page": 100}, tok)
     total = first.get("meta", {}).get("total", 0)
@@ -308,7 +322,7 @@ def slim(a):
     wh = (a.get("pickup_warehouse") or {}).get("attributes") or {}
     pa = wh.get("pickup_address") or {}
     return {
-        "sid": a.get("unique_id"), "awb": a.get("tracking_number"), "oid": o.get("display_id"), "ext": o.get("external_id"),
+        "sid": a.get("unique_id"), "awb": a.get("tracking_number"), "oid": o.get("display_id"), "ext": o.get("external_id"), "created": a.get("created_at"),
         "store": o.get("store_name"), "date": o.get("order_date"), "st": a.get("status"), "sub": a.get("sub_status"),
         "cod": a.get("is_cod"), "amt": float(a.get("total_price") or 0), "carrier": ((a.get("carrier") or {}).get("name") or "").strip() or None,
         "zone": a.get("zone"), "att": a.get("attempt_count"), "ndr": a.get("ndr_reason"), "rto": a.get("rto_reason"),
@@ -375,12 +389,48 @@ def attach_order_items(con, brand, orders, limit=200):
                     for li in n["lineItems"]["nodes"] if li["currentQuantity"]]
 
 
+TERMINAL = ("delivered", "rto_delivered", "cancelled", "lost", "rejected", "externally_fulfilled")
+EV_FIELDS = ("ready_for_pickup_at", "in_transit_at", "delivered_at", "ndr_raised_at", "rto_initiated_at", "rto_delivered_at", "cancelled_at")
+EV_HOURS = 2  # each events run re-reads the last 2 h (runs every 10 min), so a missed run or two costs nothing
+
+
+def sync_open(con, brand, ships):
+    """ship_open = the stored shipments that are not in a final state: the stale sweep's work list. Kept in step by every writer
+    (pulls, events, webhook, sweep). Its own table because a column on `shipments` would mean a lock on the hottest table and
+    a rewrite of every row; synced_at is only ever written by the sweep, so a sync never rewrites unchanged rows."""
+    live = [(x["sid"], brand, ist_day(x["date"]), x.get("oid")) for x in ships if x["st"] not in TERMINAL]
+    if live:
+        upsert(con, "ship_open", ["sid", "brand", "day", "oid"], ["sid"], live)
+    done = [x["sid"] for x in ships if x["st"] in TERMINAL]
+    if done:
+        con.run("DELETE FROM velocity.ship_open WHERE sid = ANY(:s)", s=done)
+
+
+def ingest(con, brand, ships):
+    """Stores Velocity shipments (the one place that does it) and returns what was stored."""
+    ships = list({x["sid"]: x for x in ships if x["sid"]}.values())
+    if brands()[brand].get("kwikship"):  # these orders actually shipped on KwikShip; the kw@ unit has the real row
+        gone = [x["sid"] for x in ships if x["st"] == "externally_fulfilled"]
+        if gone:  # it may have been stored earlier while still "pending" in Velocity
+            con.run("DELETE FROM velocity.shipments WHERE sid = ANY(:s)", s=gone)
+            con.run("DELETE FROM velocity.ship_open WHERE sid = ANY(:s)", s=gone)
+        ships = [x for x in ships if x["st"] != "externally_fulfilled"]
+    attach_shop_items(con, brand, ships)
+    upsert(con, "shipments", ["sid", "brand", "day", "data"], ["sid"],
+           [(s["sid"], brand, ist_day(s["date"]), json.dumps(s, ensure_ascii=False)) for s in ships])
+    sync_open(con, brand, ships)
+    return ships
+
+
 def pull_unit(brand, unit, days=7):
-    """unit: 'YYYY-MM-DD' (Velocity shipments for that UTC day) | 'shopify' (orders, last `days`) | 'shopify@YYYY-MM-DD' | 'products'."""
-    t = time.time()
-    con = db()
+    """unit: 'YYYY-MM-DD' (Velocity shipments of that IST order day) | 'ev@<date_field>' (shipments whose delivered_at, cancelled_at...
+    fell in the last EV_HOURS, whatever their order date) | 'kw@YYYY-MM-DD' | 'shopify' (orders, last `days`) | 'shopify@YYYY-MM-DD' | 'products'.
+    The slow Velocity/Shopify fetch comes first and the DB connection only after it: holding one of the pooler's ~15 slots
+    through a 20-200 s fetch starved everything else."""
+    t, con = time.time(), None
     try:
         if unit.startswith("kw@"):
+            con = db()
             ships = kwik_day(con, brand, unit[3:])
             attach_shop_items(con, brand, ships)
             upsert(con, "shipments", ["sid", "brand", "day", "data"], ["sid"],
@@ -388,6 +438,7 @@ def pull_unit(brand, unit, days=7):
             n = len(ships)
         elif unit == "products":
             variants = shopify_pages(brand, PRODUCTS_Q, "productVariants")
+            con = db()
             upsert(con, "products", ["brand", "sku", "title"], ["brand", "sku"],
                    # SKU-less variants are kept too (keyed "#<variant id>") so courier item names can be matched to Shopify titles
                    [(brand, v.get("sku") or f"#{v['legacyResourceId']}", v["product"]["title"] + ("" if v["title"] == "Default Title" else f" — {v['title']}"))
@@ -402,31 +453,32 @@ def pull_unit(brand, unit, days=7):
                        "amt": float(o["totalPriceSet"]["shopMoney"]["amount"]),
                        "trk": [x["number"] for f in o["fulfillments"] for x in f["trackingInfo"] if x["number"]]}
                       for o in shopify_pages(brand, ORDERS_Q, "orders", {"q": f"created_at:>={since}{until}"})]
+            con = db()
             attach_order_items(con, brand, orders)
             upsert(con, "shopify", ["brand", "id", "day", "data"], ["brand", "id"],
                    [(brand, o["id"], ist_day(o["created"]), json.dumps(o, ensure_ascii=False)) for o in orders])
             n = len(orders)
+        elif unit.startswith("ev@"):
+            now = int(time.time())
+            raw = paginate("shipments", token(brand), {"date_field": unit[3:], "start_time": now - EV_HOURS * 3600, "end_time": now}, threads=1)
+            con = db()
+            n = len(ingest(con, brand, [slim(r["attributes"]) for r in raw]))
         else:
             start = int(datetime.fromisoformat(unit).replace(tzinfo=IST).timestamp())
             raw, total = paginate("shipments", token(brand), {"date_field": "order_date", "start_time": start, "end_time": start + DAY - 1}, with_total=True)
-            ships = list({x["sid"]: x for x in map(slim, (r["attributes"] for r in raw)) if x["sid"]}.values())
-            if brands()[brand].get("kwikship"):  # these orders actually shipped on KwikShip; the kw@ unit has the real row
-                gone = [x["sid"] for x in ships if x["st"] == "externally_fulfilled" and x["sid"]]
-                if gone:  # it may have been stored earlier while still "pending" in Velocity
-                    con.run("DELETE FROM velocity.shipments WHERE sid = ANY(:s)", s=gone)
-                ships = [x for x in ships if x["st"] != "externally_fulfilled"]
-            attach_shop_items(con, brand, ships)
-            upsert(con, "shipments", ["sid", "brand", "day", "data"], ["sid"],
-                   [(s["sid"], brand, ist_day(s["date"]), json.dumps(s, ensure_ascii=False)) for s in ships if s["sid"]])
+            con = db()
+            ships = ingest(con, brand, [slim(r["attributes"]) for r in raw])
             n = len(ships)
             # drop rows Velocity no longer has for this day — only for a complete fetch of a settled (not today's) day,
             # since today's list keeps shifting under pagination as new orders arrive
             if 0 < total <= len(raw) and unit < datetime.now(IST).date().isoformat():  # a 0 total (e.g. auth trouble) never wipes a day
-                con.run("DELETE FROM velocity.shipments WHERE brand=:b AND day=:d AND sid NOT LIKE 'KW%' AND NOT (sid = ANY(:s))",
-                        b=brand, d=unit, s=[x["sid"] for x in ships])
+                keep = [x["sid"] for x in ships]
+                con.run("DELETE FROM velocity.shipments WHERE brand=:b AND day=:d AND sid NOT LIKE 'KW%' AND NOT (sid = ANY(:s))", b=brand, d=unit, s=keep)
+                con.run("DELETE FROM velocity.ship_open WHERE brand=:b AND day=:d AND NOT (sid = ANY(:s))", b=brand, d=unit, s=keep)
                 mark_dirty(con, [unit])
     finally:
-        con.close()
+        if con:
+            con.close()
     return {"brand": brand, "unit": unit, "rows": n, "secs": round(time.time() - t)}
 
 
@@ -454,6 +506,8 @@ def units(days, skip=0, kw_only=False):
 
 
 def mark_pulled(results):
+    # event units re-read old orders by event time: they say nothing about how complete the order list is
+    results = [r for r in results if not r["unit"].startswith("ev@")]
     ok_brands = {r["brand"] for r in results if "error" not in r} - {r["brand"] for r in results if "error" in r}
     con = db()
     try:
@@ -465,6 +519,25 @@ def mark_pulled(results):
         con.close()
 
 
+def log_sync(results):
+    """One velocity.sync_log row per unit (14 days kept). run_units swallows every unit's exception into its result, so without this
+    a failing sync leaves no trace at all. Never raises: logging must not break a sync."""
+    if not results:
+        return
+    now = time.time()
+    rows = [{"at": now, "brand": r["brand"], "unit": r["unit"], "n": r.get("rows"), "secs": r.get("secs"), "error": r.get("error")} for r in results]
+    try:
+        con = db()
+        try:
+            con.run("""INSERT INTO velocity.sync_log SELECT (x->>'at')::float8, x->>'brand', x->>'unit', (x->>'n')::int, (x->>'secs')::float8, x->>'error'
+                FROM jsonb_array_elements(CAST(:j AS jsonb)) x""", j=json.dumps(rows))
+            con.run("DELETE FROM velocity.sync_log WHERE at < :c", c=now - 14 * 86400)
+        finally:
+            con.close()
+    except Exception as e:
+        print(f"sync_log failed: {e}", file=sys.stderr, flush=True)
+
+
 def run_units(fn, todo, workers):
     def safe(u):
         try:
@@ -474,6 +547,7 @@ def run_units(fn, todo, workers):
     with ThreadPoolExecutor(workers) as ex:
         results = list(ex.map(safe, todo))
     mark_pulled(results)
+    log_sync(results)
     return results
 
 
@@ -561,6 +635,26 @@ def attach_shop_items(con, brand, ships, limit=300):
                     for li in o["lineItems"]["nodes"]]
 
 
+def one_per_order(ships):
+    """A re-shipped order has several Velocity shipments: the old AWB (cancelled in Velocity, but a stale row may still say otherwise)
+    and the new one that is moving. Keep the newest live one as the order's row and hang the others on it as `hist`, so every count,
+    queue and export sees the order once. Grouped by order AND items: a split order (two parcels, different products) stays two rows."""
+    groups = {}
+    for r in ships:
+        key = None if str(r.get("sid", "")).startswith("KW") or not (r.get("ext") or r.get("oid")) else \
+            (r.get("ext") or r.get("oid"), tuple(sorted((str(i[0]), i[2]) for i in r.get("items") or [])))
+        groups.setdefault(key or r["sid"], []).append(r)
+    out = []
+    for g in groups.values():
+        if len(g) > 1:
+            g.sort(key=lambda r: (r["st"] not in ("cancelled", "rejected"), r.get("created") or "", r.get("lastAt") or ""))  # newest live last
+            *old, top = g
+            top["hist"] = [{k: o.get(k) for k in ("sid", "awb", "carrier", "st", "created", "lastAt")} for o in reversed(old)]
+            g = [top]
+        out += g
+    return out
+
+
 def dashboard_data(con, start, end):
     """Rows for orders placed start..end (IST dates, inclusive), with Shopify state + product titles joined."""
     titles, sheet, zones = product_titles(con), sheet_products(), pin_zones(con)
@@ -582,6 +676,7 @@ def dashboard_data(con, start, end):
                 r["zone"] = zones.get(r.get("zip"))
             r["cost"] = ship_cost(r, sheet, zones)
             seen.add(r["ext"])
+        ships = one_per_order(ships)
         store = brands().get(brand, {}).get("shopify", {}).get("domain", "").replace(".myshopify.com", "")
         # Shopify orders Velocity never received — only those placed before this brand's last pull
         cutoff = datetime.fromtimestamp(pulls.get(brand, 0), timezone.utc).isoformat()
@@ -632,7 +727,7 @@ def full_rows(con, sids):
 # Strings that repeat are dictionary-coded, timestamps are epoch minutes; the dashboard decodes these
 # back into row objects and fetches full_rows() only for the rows it actually shows.
 LITE = ["sid", "b", "st", "date", "amt", "cod", "carrier", "label", "lastAt", "edd", "dlv", "reatt", "att", "ndr",
-        "awb", "ext", "oid", "store", "sh", "whid", "phone", "items", "zip", "city", "state", "zone", "cost"]
+        "awb", "ext", "oid", "store", "sh", "whid", "phone", "items", "zip", "city", "state", "zone", "cost", "hist"]
 DICT = {"b", "st", "carrier", "store", "sh", "whid", "ndr", "city", "state", "zone"}
 TIME = {"date", "label", "lastAt", "edd", "dlv"}
 
@@ -666,7 +761,7 @@ def lite(rows):
 # Building a day from the raw rows takes 3–8 s; serving the stored payload takes a few hundred ms. Writes mark their day
 # dirty (upsert, webhook, deletes); /cache-sync rebuilds dirty days every minute, so the dashboard never waits on them.
 
-CACHE_VERSION = "3"  # bump when lite() / dashboard_data() output changes: every cached day gets rebuilt
+CACHE_VERSION = "4"  # bump when lite() / dashboard_data() output changes: every cached day gets rebuilt
 CACHE_DAYS = 90
 now_ms = lambda: int(time.time() * 1000)
 
@@ -746,6 +841,104 @@ def meta(con, tm=None):
     built = dict(q("built", "SELECT day, built FROM velocity.daycache WHERE gz IS NOT NULL AND day >= :d", d=ist_days(CACHE_DAYS + 5)[-1]))
     return {"pulled": dict(q("pulls", "SELECT brand, at FROM velocity.pulls")), "range": [lo, hi], "brands": velocity_brands(),
             "built": built}  # per day: version of its cached payload; the browser keeps a day until this changes
+
+
+# ---------- stale sweep + health ----------
+# Safety net for anything the webhook, the order-day pulls and the event pulls all missed: re-reads every non-final shipment from
+# Velocity, oldest check first, a few hundred per run. A row stays in velocity.ship_open until a writer sees it final.
+
+SWEEP_DAYS = 91  # same horizon as the day cache
+STALE_DAYS = 3   # younger orders are re-pulled every few minutes anyway
+
+
+def sweep_seed(con, budget=60):
+    """One-time fill of ship_open from rows stored before it existed, newest day first, one day per statement (never one big scan).
+    Text matching on the stored json.dumps() rows, like remit_sync: parsing every row's JSON would take minutes."""
+    t0, today = time.time(), datetime.now(IST).date()
+    lo = (today - timedelta(SWEEP_DAYS)).isoformat()
+    day = (con.run("SELECT v FROM velocity.kv WHERE k = 'sweep_seed'") or [(None,)])[0][0] or (today - timedelta(1)).isoformat()
+    final = " AND ".join(f"data NOT LIKE '%\"st\": \"{s}\"%'" for s in TERMINAL)
+    seeded = 0
+    while day >= lo and time.time() - t0 < budget:
+        con.run("INSERT INTO velocity.ship_open (sid, brand, day, oid) SELECT sid, brand, day, substring(data from '\"oid\": \"([^\"]+)\"') "
+                "FROM velocity.shipments WHERE day = :d AND sid NOT LIKE 'KW%' AND " + final + " ON CONFLICT (sid) DO NOTHING", d=day)
+        day = (datetime.fromisoformat(day) - timedelta(1)).date().isoformat()
+        seeded += 1
+        con.run("INSERT INTO velocity.kv VALUES ('sweep_seed', :v) ON CONFLICT (k) DO UPDATE SET v = excluded.v", v=day)
+    return seeded, day < lo
+
+
+def sweep_fetch(brand, oids):
+    """Every Velocity shipment of these orders (a re-shipped order has several), by exact order display id."""
+    tok, ships, page = token(brand), [], 1
+    while True:
+        r = post("shipments", {"order_display_id": oids, "page": page, "per_page": 100}, tok, tries=2)
+        ships += [slim(x["attributes"]) for x in r.get("data", [])]
+        if page * 100 >= (r.get("meta") or {}).get("total", 0) or page >= 5:
+            break
+        page += 1
+        time.sleep(1)
+    if len(oids) >= 5 and not {s["oid"] for s in ships} & set(oids):
+        raise RuntimeError(f"{brand}: order_display_id filter matched none of {len(oids)} orders: filter name or id format is wrong")
+    return ships
+
+
+def stale_sweep(con, budget=240, batch=40, per_run=600):
+    """Re-checks the non-final shipments older than STALE_DAYS, never-checked first, then the longest unchecked, newest orders first.
+    Time-boxed and resumable like remit_sync: whatever is not reached this run is first in line for the next."""
+    t0, today = time.time(), datetime.now(IST).date()
+    seeded, seed_done = sweep_seed(con)
+    con.run("DELETE FROM velocity.ship_open WHERE day < :lo", lo=(today - timedelta(SWEEP_DAYS)).isoformat())
+    todo = con.run("SELECT brand, oid, sid FROM velocity.ship_open WHERE day <= :c ORDER BY synced_at NULLS FIRST, day DESC LIMIT :n",
+                   c=(today - timedelta(STALE_DAYS)).isoformat(), n=per_run)
+    by = {}
+    for b, oid, sid in todo:
+        by.setdefault(b, {}).setdefault(oid, []).append(sid)
+    jobs = []  # batches interleaved across brands, so one big brand can't starve the rest
+    for k in range(0, max((len(o) for o in by.values()), default=0), batch):
+        for b, o in by.items():
+            ids = list(o)[k:k + batch]
+            if ids and b in velocity_brands() and velocity_api(b):
+                jobs.append((b, ids, [s for i in ids for s in o[i]]))
+    out = {"seeded_days": seeded, "seed_done": seed_done, "queued": len(todo), "batches": 0, "refreshed": 0, "errors": []}
+    for b, ids, sids in jobs:
+        if time.time() - t0 > budget - 100:  # one call can take 90 s: stop early enough to answer before the function limit
+            break
+        try:
+            real = [i for i in ids if i]  # rows stored without an order id can't be looked up; they are marked checked below
+            ships = sweep_fetch(b, real) if real else []
+            if ships:
+                ingest(con, b, ships)
+        except Exception as e:
+            out["errors"].append(str(e)[:200])
+            if "403" in str(e) or "429" in str(e):  # rate limited: stop hammering, the next run starts where this one ended
+                break
+            continue
+        con.run("UPDATE velocity.ship_open SET synced_at = :t WHERE sid = ANY(:s)", t=time.time(), s=sids)
+        out["batches"] += 1
+        out["refreshed"] += len(sids)
+        time.sleep(1)
+    out["secs"] = round(time.time() - t0)
+    log_sync([{"brand": "*", "unit": "sweep", "rows": out["refreshed"], "secs": out["secs"], "error": "; ".join(out["errors"][:3]) or None}])
+    return out
+
+
+def health(con):
+    """Is the sync keeping up? Per brand: last good run and errors (24 h) per kind of unit, and how many non-final shipments have not
+    had a scan for STALE_DAYS (some are genuinely stuck parcels; the point is that this number must not grow)."""
+    now, units_ = time.time(), {}
+    for b, kind, last_ok, errs, calls in con.run(r"""SELECT brand, CASE WHEN unit LIKE 'kw@%' THEN 'kwikship' WHEN unit LIKE 'shopify%' THEN 'shopify'
+          WHEN unit = 'products' THEN 'products' WHEN unit LIKE 'ev@%' THEN 'events' WHEN unit = 'sweep' THEN 'sweep' ELSE 'shipments' END AS kind,
+          max(at) FILTER (WHERE error IS NULL), count(*) FILTER (WHERE error IS NOT NULL), count(*)
+        FROM velocity.sync_log WHERE at > :s GROUP BY 1, 2""", s=now - 86400):
+        units_.setdefault(b, {})[kind] = {"last_ok_min_ago": None if last_ok is None else round((now - last_ok) / 60), "errors_24h": errs, "runs_24h": calls}
+    stale = {b: {"open": n, "no_scan_for_3d": old, "no_scan_time": none} for b, n, old, none in con.run(r"""
+        WITH x AS (SELECT o.brand, CASE WHEN m ~ '^\d{4}-\d\d-\d\dT' THEN m::timestamptz END AS la
+            FROM velocity.ship_open o JOIN velocity.shipments s ON s.sid = o.sid, LATERAL (SELECT substring(s.data from '"lastAt": "([^"]+)"') AS m) l)
+        SELECT brand, count(*), count(*) FILTER (WHERE la < now() - interval '3 days'), count(*) FILTER (WHERE la IS NULL) FROM x GROUP BY brand""")}
+    seed = (con.run("SELECT v FROM velocity.kv WHERE k = 'sweep_seed'") or [(None,)])[0][0]
+    return {"at": now, "sweep_seed_next_day": seed, "sweep_seed_done": bool(seed) and seed < (datetime.now(IST).date() - timedelta(SWEEP_DAYS)).isoformat(),
+            "brands": {b: {"stale": stale.get(b, {}), "units": units_.get(b, {})} for b in sorted({*units_, *stale})}}
 
 
 # ---------- COD remittance: per-AWB from Velocity, totalled per payout (UTR) for bank reconciliation ----------
@@ -1028,14 +1221,19 @@ def webhook(con, brand, body):
             if new == raw:  # Velocity re-sends events it thinks failed: a repeat changes nothing, so write nothing
                 return {"ok": True, "updated": 0}
             mark_dirty(con, [d for (d,) in con.run("UPDATE velocity.shipments SET data=:d WHERE sid=:s RETURNING day", d=new, s=sid)])
+            if r["st"] in TERMINAL:
+                con.run("DELETE FROM velocity.ship_open WHERE sid=:s", s=sid)
+            elif "cancel" in (r.get("last") or "").lower():
+                # Seen in production: a seller-cancelled shipment's last scan says "cancelled" while its status stays not_picked, because
+                # Velocity flips the status afterwards without another event. Don't guess: put it first in the sweep's queue.
+                con.run("UPDATE velocity.ship_open SET synced_at = NULL WHERE sid=:s", s=sid)
             return {"ok": True, "updated": 1}
     try:
         hits = post("shipments", {"search": awb or d.get("order_display_id"), "page": 1, "per_page": 5}, token(brand), tries=1).get("data", [])
     except Exception as e:  # e.g. API access disabled: still ack, or Velocity retries every event 3x; the next sync picks it up
         return {"ok": True, "inserted": 0, "lookup_failed": str(e)[:120]}
     ships = [slim(h["attributes"]) for h in hits if h["attributes"].get("unique_id") == sid]
-    upsert(con, "shipments", ["sid", "brand", "day", "data"], ["sid"],
-           [(x["sid"], brand, ist_day(x["date"]), json.dumps(x, ensure_ascii=False)) for x in ships])
+    ingest(con, brand, ships)
     return {"ok": True, "inserted": len(ships)}
 
 
@@ -1187,8 +1385,11 @@ class Handler(BaseHTTPRequestHandler):
         scheme = "http" if host.startswith(("127.", "localhost")) else "https"
         req = urllib.request.Request(f"{scheme}://{host}{path}?{urllib.parse.urlencode(q)}", b"" if method == "POST" else None,
                                      method=method, headers={"Authorization": f"Bearer {(secrets() or [''])[0]}"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.load(r)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:  # keep the body: it holds the real exception, and str(e) alone only says "500"
+            raise RuntimeError(f"{path} -> HTTP {e.code}: {e.read()[:300].decode(errors='replace')}") from None
 
     def route(self):
         url = urllib.parse.urlparse(self.path)
@@ -1206,7 +1407,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path, q = self.route()
         # dashboard, data and actions are public by the owner's choice; only the sync machinery needs the key
-        if path in ("/cron", "/pull", "/recon", "/remit-sync", "/zones-sync", "/cache-sync", "/cache-day") and not self.keyed(q):
+        if path in ("/cron", "/pull", "/recon", "/remit-sync", "/zones-sync", "/cache-sync", "/cache-day", "/stale-sweep", "/health") and not self.keyed(q):
             return self.send(401, {"error": "unauthorized"})
         if path == "/" and q.get("k"):  # remember the key in a cookie and drop it from the address bar
             return self.send(302, b"", "text/plain", [("Location", "/"), ("Set-Cookie", f"vk={q['k']}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax")])
@@ -1215,7 +1416,7 @@ class Handler(BaseHTTPRequestHandler):
                 # a new deploy purges the CDN copy, so the long s-maxage is safe; browsers always revalidate
                 return self.send(200, (HERE / "dashboard.html").read_bytes(), "text/html; charset=utf-8", cache="public, max-age=0, s-maxage=3600, stale-while-revalidate=86400")
             if path == "/cron":
-                return self.send(200, self.fan_out(int(q.get("days", 7)), int(q.get("skip", 0)), q.get("kw") == "1", q.get("brand")))
+                return self.send(200, self.fan_out(int(q.get("days", 7)), int(q.get("skip", 0)), q.get("kw") == "1", q.get("brand"), q.get("events") == "1"))
             if path == "/stock":  # Stock Match is a view inside the dashboard, not a page of its own
                 return self.send(302, b"", "text/plain", [("Location", "/#stock")])
             if path.startswith("/stock/"):  # its data: stock_match.py
@@ -1244,6 +1445,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, remit_sync(con))
                 if path == "/zones-sync":  # keyed cron
                     return self.send(200, zones_sync(con))
+                if path == "/stale-sweep":  # keyed cron, every 10 min
+                    return self.send(200, stale_sweep(con))
+                if path == "/health":  # keyed: is the sync keeping up? see health()
+                    return self.send(200, health(con))
                 if path == "/cache-sync":  # keyed cron, every minute
                     return self.send(200, cache_sync(con, lambda d: self.self_call("/cache-day", d=d)))
                 if path == "/cache-day":  # keyed: one day, called by /cache-sync
@@ -1367,9 +1572,11 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             con.close()
 
-    def fan_out(self, days, skip=0, kw_only=False, brand=None):
+    def fan_out(self, days, skip=0, kw_only=False, brand=None, events=False):
         """Refresh: every (brand, day) unit runs as its own /pull request so each gets a full function time budget."""
         call = lambda u: self.self_call("/pull", method="POST", brand=u[0], unit=u[1], days=days)
+        if events:  # movement of old orders: what happened in the last hours, whatever the order date. Few, small calls: 3 at a time
+            return run_units(call, [(b, "ev@" + f) for b in velocity_brands() if velocity_api(b) and (not brand or b == brand) for f in EV_FIELDS], 3)
         todo = [u for u in units(days, skip, kw_only) if not brand or u[0] == brand]  # brand= re-pulls one brand only
         # Each unit ends in long bulk-write statements, and the Supabase pooler has only ~15 server connections: 24 at once filled them all and
         # every small query (webhooks, the dashboard) queued behind for 20-60 s. Keep long statements well under the pool size.

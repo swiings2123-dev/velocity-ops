@@ -4,7 +4,7 @@
   ],
   "rewrites": [
     {
-      "source": "/(pull|cron|cache-sync|cache-day|zones-sync|remit-sync|recon|stock/run|hook/.+)",
+      "source": "/(pull|cron|cache-sync|cache-day|zones-sync|remit-sync|stale-sweep|recon|stock/run|hook/.+)",
       "destination": "/api/build"
     },
     {
@@ -30,6 +30,14 @@
     {
       "path": "/remit-sync",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/cron?events=1",
+      "schedule": "2-59/10 * * * *"
+    },
+    {
+      "path": "/stale-sweep",
+      "schedule": "6-59/10 * * * *"
     },
     {
       "path": "/zones-sync",
