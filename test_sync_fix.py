@@ -149,6 +149,12 @@ assert [r["sid"] for r in data] == ["new"] and [h["awb"] for h in data[0]["hist"
 payload = V.lite(data)
 assert payload["rows"][0][payload["cols"].index("hist")][0]["sid"] == "old"
 
+# --- /health shows the last error text per brand and kind of unit ---
+V.time.time = lambda: 1000.0
+con = Con([("FROM velocity.sync_log", [("B", "shipments", 940.0, 2, 10, "shipments -> HTTP 403: " + "x" * 300, 880.0)]), ("k = 'sweep_seed'", [("2026-11-30",)])])
+u = V.health(con)["brands"]["B"]["units"]["shipments"]
+assert u["errors_24h"] == 2 and u["last_ok_min_ago"] == 1 and u["last_error_min_ago"] == 2 and u["last_error"].startswith("shipments -> HTTP 403") and len(u["last_error"]) == 240, u
+
 # --- every new SQL statement parses as PostgreSQL (when pglast is installed) ---
 V.time.time = REAL_TIME
 con = Con([("k = 'sweep_seed'", [("2026-11-30",)])])

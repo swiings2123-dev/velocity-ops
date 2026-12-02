@@ -927,11 +927,13 @@ def health(con):
     """Is the sync keeping up? Per brand: last good run and errors (24 h) per kind of unit, and how many non-final shipments have not
     had a scan for STALE_DAYS (some are genuinely stuck parcels; the point is that this number must not grow)."""
     now, units_ = time.time(), {}
-    for b, kind, last_ok, errs, calls in con.run(r"""SELECT brand, CASE WHEN unit LIKE 'kw@%' THEN 'kwikship' WHEN unit LIKE 'shopify%' THEN 'shopify'
+    for b, kind, last_ok, errs, calls, last_err, err_at in con.run(r"""SELECT brand, CASE WHEN unit LIKE 'kw@%' THEN 'kwikship' WHEN unit LIKE 'shopify%' THEN 'shopify'
           WHEN unit = 'products' THEN 'products' WHEN unit LIKE 'ev@%' THEN 'events' WHEN unit = 'sweep' THEN 'sweep' ELSE 'shipments' END AS kind,
-          max(at) FILTER (WHERE error IS NULL), count(*) FILTER (WHERE error IS NOT NULL), count(*)
+          max(at) FILTER (WHERE error IS NULL), count(*) FILTER (WHERE error IS NOT NULL), count(*),
+          (array_agg(error ORDER BY at DESC) FILTER (WHERE error IS NOT NULL))[1], max(at) FILTER (WHERE error IS NOT NULL)
         FROM velocity.sync_log WHERE at > :s GROUP BY 1, 2""", s=now - 86400):
-        units_.setdefault(b, {})[kind] = {"last_ok_min_ago": None if last_ok is None else round((now - last_ok) / 60), "errors_24h": errs, "runs_24h": calls}
+        units_.setdefault(b, {})[kind] = {"last_ok_min_ago": None if last_ok is None else round((now - last_ok) / 60), "errors_24h": errs, "runs_24h": calls,
+                                          "last_error": (last_err or "")[:240] or None, "last_error_min_ago": None if err_at is None else round((now - err_at) / 60)}
     stale = {b: {"open": n, "no_scan_for_3d": old, "no_scan_time": none} for b, n, old, none in con.run(r"""
         WITH x AS (SELECT o.brand, CASE WHEN m ~ '^\d{4}-\d\d-\d\dT' THEN m::timestamptz END AS la
             FROM velocity.ship_open o JOIN velocity.shipments s ON s.sid = o.sid, LATERAL (SELECT substring(s.data from '"lastAt": "([^"]+)"') AS m) l)
