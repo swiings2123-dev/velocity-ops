@@ -7,7 +7,9 @@ import urllib.error
 import velocity as V
 
 REAL_TIME, REAL_LOG_SYNC = V.time.time, V.log_sync
-V.time.sleep = lambda s: None
+SLEPT = []
+V.time.sleep = SLEPT.append
+V.db = lambda: (_ for _ in ()).throw(RuntimeError("no database in this test"))  # the cooldown then lives in this process only
 V.brands = lambda: {"B": {}, "K": {"kwikship": "x"}}
 V.velocity_brands = lambda: ["B"]
 V.velocity_api = lambda b: True
@@ -33,7 +35,7 @@ class Con:
         return [c for c in self.calls if key in c[0]]
 
 
-# --- Velocity's rate limiter answers a burst with an HTML 403: retried. A JSON 403 (bad key) is not. ---
+# --- Velocity's rate limiter answers a burst with an HTML 403: the first one starts a shared cooldown, then one retry. ---
 def http(code, body):
     return urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(body.encode()))
 
@@ -54,20 +56,53 @@ def with_replies(replies):  # a reply is a payload, or a (code, body) pair to fa
     V.urllib.request.urlopen = urlopen
 
 
-with_replies([(403, "<html><title>403 Forbidden</title></html>")] * 2 + [{"ok": 1}])
+def fresh():
+    V._block.update(until=0.0, read=REAL_TIME() + 1e9)  # never re-read the DB unless a test wants it
+    SLEPT.clear()
+
+
+fresh()
+with_replies([(403, "<html><title>403 Forbidden</title></html>"), {"ok": 1}])
 assert V.post("shipments", {}, "t", tries=3) == {"ok": 1}
+assert V._block["until"] > REAL_TIME() + 50 and max(SLEPT) >= V.BLOCK_SECS, SLEPT  # the retry waited out the cooldown
+fresh()
 with_replies([(403, '{"error": "bad key"}'), {"ok": 1}])
 try:
     V.post("shipments", {}, "t", tries=3)
     raise SystemExit("a JSON 403 must not be retried")
 except RuntimeError as e:
-    assert "HTTP 403" in str(e)
+    assert "HTTP 403" in str(e) and V._block["until"] == 0.0  # and it starts no cooldown
+fresh()
 with_replies([(403, "<html>")] * 3)
 try:
     V.post("shipments", {}, "t", tries=3)
-    raise SystemExit("expected failure after 3 tries")
+    raise SystemExit("expected failure after two blocks")
 except RuntimeError as e:
-    assert "failed after 3 tries" in str(e)
+    assert "blocked by Velocity's rate limiter" in str(e) and "HTTP 403" in str(e)
+fresh()
+with_replies([(500, "boom"), (500, "boom"), (500, "boom")])
+try:
+    V.post("shipments", {}, "t", tries=3)
+    raise SystemExit("expected failure")
+except RuntimeError as e:
+    assert "failed after 3 tries" in str(e) and V._block["until"] == 0.0  # ordinary 5xx: plain retries, no cooldown
+
+# another process's cooldown (in velocity.kv) holds this one back, and a 403 writes one for the others
+saved_db = V.db
+con = Con([("FROM velocity.kv WHERE k", [(str(REAL_TIME() + 30),)])])
+V.db = lambda: con
+fresh()
+V._block["read"] = 0.0  # due for a DB read
+with_replies([{"ok": 1}])
+assert V.post("shipments", {}, "t") == {"ok": 1} and max(SLEPT) >= 29, SLEPT
+con = Con()
+V.db = lambda: con
+fresh()
+with_replies([(403, "<html>"), {"ok": 1}])
+V.post("shipments", {}, "t")
+write = con.sql("INSERT INTO velocity.kv")[0]
+assert write[1]["k"] == V.BLOCK_KEY and float(write[1]["v"]) > REAL_TIME() + 50 and "excluded.v::float8" in write[0], write
+V.db = saved_db
 
 # --- one row per order ---
 def ship(sid, st, created, last, ext="E1", items=(("S1", 1),), **kw):

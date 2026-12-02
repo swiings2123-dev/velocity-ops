@@ -6,7 +6,7 @@ brands: {"Brand": {"api_key": "..." | "username"+"password" | "kwikship": {"app_
 A brand with "kwikship" also ships via GoKwik KwikShip ('kw@YYYY-MM-DD' units); those shipments are mapped into the same row shape
 and Velocity's "externally_fulfilled" mirrors of them are skipped.
 """
-import csv, gzip, hashlib, hmac, io, json, os, sys, time, pathlib, urllib.request, urllib.error, urllib.parse
+import csv, gzip, hashlib, hmac, io, json, os, random, sys, time, pathlib, urllib.request, urllib.error, urllib.parse
 from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -132,20 +132,70 @@ def ist_day(iso):
 
 # ---------- HTTP helpers ----------
 
+# Every Velocity call leaves from the same Vercel IPs, and Velocity's rate limiter answers a burst with an HTML 403. Retrying alone made it
+# worse (all units kept knocking, so the block never expired). So the first 403 puts a shared cooldown in velocity.kv: every unit, in
+# every function instance, pauses until it is over, spread out by a random delay so they don't all come back in the same second.
+BLOCK_KEY, BLOCK_SECS = "velocity_block_until", 60
+_block = {"until": 0.0, "read": 0.0}
+
+
+def block_left():
+    """Seconds left of the shared cooldown (0 = free to call). The DB is read at most every 5 s per process; no DB = local value only."""
+    now = time.time()
+    if now - _block["read"] > 5:
+        _block["read"] = now
+        try:
+            con = db()
+            try:
+                r = con.run("SELECT v FROM velocity.kv WHERE k = :k", k=BLOCK_KEY)
+            finally:
+                con.close()
+            if r:
+                _block["until"] = max(_block["until"], float(r[0][0]))
+        except Exception:
+            pass
+    return max(0.0, _block["until"] - now)
+
+
+def block_set(secs=BLOCK_SECS):
+    until = time.time() + secs
+    _block["until"] = max(_block["until"], until)
+    try:
+        con = db()
+        try:
+            con.run("INSERT INTO velocity.kv VALUES (:k, :v) ON CONFLICT (k) DO UPDATE SET v = excluded.v WHERE velocity.kv.v::float8 < excluded.v::float8",
+                    k=BLOCK_KEY, v=str(until))
+        finally:
+            con.close()
+    except Exception:
+        pass
+
+
 def post(path, body, token=None, tries=3):
     req = urllib.request.Request(BASE + path, json.dumps(body).encode(), method="POST",
                                  headers={"Content-Type": "application/json", **({"Authorization": token} if token else {})})
+    waf_hits = 0
     for i in range(tries):
+        left = block_left()
+        if left:
+            time.sleep(left + random.uniform(0, 10))
+        time.sleep(random.uniform(0, 0.3))
         pause = 3 * (i + 1)
         try:
             with urllib.request.urlopen(req, timeout=90) as r:
                 return json.load(r)
         except urllib.error.HTTPError as e:
             body = e.read()[:400].decode(errors="replace")
-            waf = e.code == 403 and body.lstrip().startswith("<")  # Velocity's rate limiter answers a burst with an HTML 403 page; auth errors are JSON
+            waf = e.code == 403 and body.lstrip().startswith("<")  # the rate limiter's HTML page; auth errors are JSON
             if e.code < 500 and e.code != 429 and not waf:
                 raise RuntimeError(f"{path} -> HTTP {e.code}: {body}")
-            err, pause = e, pause * (4 if waf else 1)
+            err = e
+            if waf:
+                block_set()
+                waf_hits += 1
+                if waf_hits >= 2:
+                    raise RuntimeError(f"{path} blocked by Velocity's rate limiter (HTTP 403) twice; all syncs pause {BLOCK_SECS}s") from None
+                continue  # the next round waits for the cooldown
         except (urllib.error.URLError, TimeoutError) as e:
             err = e
         if i < tries - 1:
